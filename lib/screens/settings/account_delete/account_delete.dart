@@ -37,40 +37,58 @@ class AccountDeletionHelper {
       ),
     );
 
-    if (confirmed != true || !context.mounted) return;
+    if (confirmed != true || !context.mounted) {
+      return;
+      }
 
     final user = FirebaseAuth.instance.currentUser;
-    if (user == null) return;
+    
+    if (user == null) {
+      return;
+    }
 
     try {
       // 2. Attempt deletion with loading overlay
       await _runWithLoading(context, () => _deleteUserDataAndAuth(user));
     } on FirebaseAuthException catch (e) {
       if (e.code == 'requires-recent-login') {
-        if (!context.mounted) return;
+        if (!context.mounted) {
+          return;
+        }
 
         // 3. Prompt for re-authentication if session is too old
         final reauthenticated = await _reauthenticateUser(context, user);
-        if (!reauthenticated || !context.mounted) return;
+        if (!reauthenticated || !context.mounted) {
+          return;
+        }
 
         try {
           // 4. Retry deletion after successful re-authentication
           await _runWithLoading(context, () => _deleteUserDataAndAuth(user));
         } catch (retryError) {
-          if (context.mounted) _showError(context, retryError);
+          if (context.mounted) {
+            _showError(context, retryError);
+          }
           return;
         }
       } else {
-        if (context.mounted) _showError(context, e);
+        if (context.mounted) {
+        _showError(context, e);
+        }
         return;
       }
     } catch (e) {
-      if (context.mounted) _showError(context, e);
+      if (context.mounted) {
+        _showError(context, e);
+      }
       return;
     }
 
     // 5. Redirect to login screen and clear navigation history
-    if (!context.mounted) return;
+    if (!context.mounted) {
+    return;
+    }
+
     Navigator.of(context).pushNamedAndRemoveUntil('/login', (route) => false);
   }
 
@@ -119,7 +137,7 @@ class AccountDeletionHelper {
 
     if (providerId == 'password' && user.email != null) {
       final password = await _showPasswordPrompt(context);
-      if (password == null || password.isEmpty || !context.mounted) return false;
+      if (password == null || password.isEmpty || !context.mounted) {return false;}
 
       final cred = EmailAuthProvider.credential(
         email: user.email!,
