@@ -7,6 +7,7 @@ import 'package:firebase_core/firebase_core.dart';
 import 'package:provider/provider.dart';
 import 'package:event_tracking_app/models/app_user.dart';
 import 'package:logger/logger.dart';
+import 'firebase_options.dart';
 
 void main() async {
   final logger = Logger();
@@ -14,7 +15,9 @@ void main() async {
   WidgetsFlutterBinding.ensureInitialized();
 
   try {
-    await Firebase.initializeApp();
+    await Firebase.initializeApp(
+      options: DefaultFirebaseOptions.currentPlatform,
+    );
     logger.d('Firebase initialized successfully!');
   } catch (e) {
     logger.d('Firebase initialization error: $e');
