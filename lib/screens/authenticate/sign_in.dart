@@ -1,5 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:event_tracking_app/services/auth.dart';
+import 'package:firebase_auth/firebase_auth.dart';
+import 'package:event_tracking_app/screens/authenticate/reset_password_dialog.dart';
 
 class SignIn extends StatefulWidget {
   final VoidCallback toggleView;
@@ -96,6 +98,47 @@ class _SignInState extends State<SignIn> {
       }
     }
   }
+
+  Future<void> _forgotPassword() async {
+  final email = await showDialog<String>(
+    context: context,
+    builder: (_) => ResetPasswordDialog(
+      initialEmail: _emailController.text.trim(),
+    ),
+  );
+  if (email == null || !mounted) return;
+
+  setState(() => _loading = true);
+  String message =
+      'If an account exists for $email, a reset link has been sent.';
+
+  try {
+    await _auth.sendPasswordReset(email);
+  } on FirebaseAuthException catch (e) {
+    switch (e.code) {
+      case 'invalid-email':
+        message = 'That email address is not valid.';
+      case 'too-many-requests':
+        message = 'Too many attempts. Please try again later.';
+      case 'network-request-failed':
+        message = 'Network error. Check your connection.';
+      default:
+        // Includes 'user-not-found': keep the generic message so the app
+        // doesn't reveal which emails are registered.
+        break;
+    }
+  } catch (_) {
+    message = 'Something went wrong. Please try again.';
+  } finally {
+    if (mounted) setState(() => _loading = false);
+  }
+
+  if (!mounted) return;
+  ScaffoldMessenger.of(context)
+    ..hideCurrentSnackBar()
+    ..showSnackBar(SnackBar(content: Text(message)));
+}
+
 
   @override
   Widget build(BuildContext context) {
@@ -213,6 +256,14 @@ class _SignInState extends State<SignIn> {
                             },
                           ),
 
+                          Align(
+                          alignment: Alignment.centerRight,
+                          child: TextButton(
+                          onPressed: _loading ? null : _forgotPassword,
+                          child: const Text('Forgot password?'),
+                            ),
+                          ),
+
                           if (_error.isNotEmpty) ...[
                             const SizedBox(height: 16),
                             Text(
@@ -313,3 +364,5 @@ class _SignInState extends State<SignIn> {
     );
   }
 }
+
+

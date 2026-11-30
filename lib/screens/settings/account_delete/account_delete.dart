@@ -16,7 +16,7 @@ class AccountDeletionHelper {
         ),
         title: const Text('Delete Account?'),
         content: const Text(
-          'This action is permanent and cannot be undone. '
+          'This action is an instant permanent deletion and cannot be undone. '
           'Your profile, saved data, and history will be permanently deleted.\n\n'
           'Note: Deleting your account does not cancel active App Store or Google Play subscriptions.',
         ),

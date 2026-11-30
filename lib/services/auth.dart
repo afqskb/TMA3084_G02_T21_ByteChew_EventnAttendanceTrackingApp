@@ -243,6 +243,11 @@ class AuthService {
     }
   }
 
+  //send password reset
+  Future<void> sendPasswordReset(String email) {
+  return FirebaseAuth.instance.sendPasswordResetEmail(email: email);
+}
+
   // Sign out.
   Future<void> signOut() async {
     await _auth.signOut();
