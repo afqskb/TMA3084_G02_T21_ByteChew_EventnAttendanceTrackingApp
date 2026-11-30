@@ -60,3 +60,4 @@ android/app/google-services.json
 ios/Runner/GoogleService-Info.plist
 lib/firebase_options.dart
 android/app/src/main/res/raw/msal_config.json
+firebase.json
