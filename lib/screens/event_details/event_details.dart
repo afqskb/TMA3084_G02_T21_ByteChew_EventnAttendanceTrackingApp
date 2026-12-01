@@ -2,6 +2,8 @@ import 'package:material_ui/material_ui.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import 'package:event_tracking_app/shared/app_themes.dart';
+
 class EventDetails extends StatefulWidget {
   const EventDetails({
     super.key,
@@ -15,7 +17,8 @@ class EventDetails extends StatefulWidget {
 }
 
 class _EventDetailsState extends State<EventDetails> {
-  static const muted = Color(0xffa6b9ef);
+  Color get muted => Theme.of(context).colorScheme.onSurfaceVariant;
+  Color get onSurface => Theme.of(context).colorScheme.onSurface;
   Map<String, dynamic> get e => widget.event;
   int get count => (e['attendeeCount'] as num?)?.toInt() ?? 0;
   int get capacity => (e['capacity'] as num?)?.toInt() ?? 0;
@@ -65,31 +68,37 @@ class _EventDetailsState extends State<EventDetails> {
   Widget panel(Widget child) => Container(
     padding: const EdgeInsets.all(12),
     decoration: BoxDecoration(
-      color: const Color(0xff090d18),
+      color: context.appColors.panel,
       borderRadius: BorderRadius.circular(20),
-      border: Border.all(color: const Color(0xff304d9e)),
+      border: Border.all(color: context.appColors.border),
     ),
     child: child,
   );
   Widget chip(IconData icon, String text) => Container(
     padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
     decoration: BoxDecoration(
-      color: const Color(0xff101b49),
+      color: context.appColors.panelAlt,
       borderRadius: BorderRadius.circular(20),
-      border: Border.all(color: const Color(0xff304d9e)),
+      border: Border.all(color: context.appColors.border),
     ),
     child: Row(
       mainAxisSize: MainAxisSize.min,
       children: [
         Icon(icon, size: 17, color: muted),
         const SizedBox(width: 6),
-        Text(text, style: const TextStyle(color: Colors.white, fontSize: 13)),
+        Text(text, style: TextStyle(color: onSurface, fontSize: 13)),
       ],
     ),
   );
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final colors = context.appColors;
     final poster = e['posterUrl']?.toString() ?? '';
+
+    // Poster placeholder is a brand-fixed asset: white content on a saturated
+    // gradient is legible in both modes.
     final placeholder = Container(
       decoration: BoxDecoration(
         gradient: LinearGradient(
@@ -130,14 +139,14 @@ class _EventDetailsState extends State<EventDetails> {
       ),
     );
     return Scaffold(
-      backgroundColor: const Color(0xff05060a),
+      backgroundColor: theme.scaffoldBackgroundColor,
       body: Container(
-        decoration: const BoxDecoration(
+        decoration: BoxDecoration(
           gradient: LinearGradient(
             begin: Alignment.topRight,
             end: Alignment.bottomLeft,
-            colors: [Color(0xff111936), Color(0xff030408), Color(0xff17286c)],
-            stops: [0, .52, 1],
+            colors: [colors.pageStart, colors.pageMid, colors.pageEnd],
+            stops: const [0, .52, 1],
           ),
         ),
         child: SafeArea(
@@ -148,10 +157,10 @@ class _EventDetailsState extends State<EventDetails> {
                 child: Stack(
                   alignment: Alignment.center,
                   children: [
-                    const Text(
+                    Text(
                       'Event Details',
                       style: TextStyle(
-                        color: Colors.white,
+                        color: scheme.onSurface,
                         fontSize: 24,
                         fontWeight: FontWeight.w500,
                       ),
@@ -160,9 +169,9 @@ class _EventDetailsState extends State<EventDetails> {
                       alignment: Alignment.centerLeft,
                       child: IconButton(
                         onPressed: () => Navigator.pop(context),
-                        icon: const Icon(
+                        icon: Icon(
                           Icons.arrow_back,
-                          color: Colors.white,
+                          color: scheme.onSurface,
                           size: 30,
                         ),
                       ),
@@ -190,8 +199,8 @@ class _EventDetailsState extends State<EventDetails> {
                     const SizedBox(height: 12),
                     Text(
                       title.toUpperCase(),
-                      style: const TextStyle(
-                        color: Colors.white,
+                      style: TextStyle(
+                        color: scheme.onSurface,
                         fontSize: 22,
                         fontWeight: FontWeight.w500,
                       ),
@@ -206,10 +215,10 @@ class _EventDetailsState extends State<EventDetails> {
                       ],
                     ),
                     const SizedBox(height: 18),
-                    const Text(
+                    Text(
                       'Description',
                       style: TextStyle(
-                        color: Colors.white,
+                        color: scheme.onSurface,
                         fontSize: 16,
                         fontWeight: FontWeight.w500,
                       ),
@@ -218,11 +227,7 @@ class _EventDetailsState extends State<EventDetails> {
                     Text(
                       e['description']?.toString() ??
                           'No description available',
-                      style: const TextStyle(
-                        color: muted,
-                        fontSize: 15,
-                        height: 1.6,
-                      ),
+                      style: TextStyle(color: muted, fontSize: 15, height: 1.6),
                     ),
                     const SizedBox(height: 16),
                     InkWell(
@@ -236,18 +241,20 @@ class _EventDetailsState extends State<EventDetails> {
                               child: Stack(
                                 fit: StackFit.expand,
                                 children: [
-                                  CustomPaint(painter: _MapSketch()),
-                                  const Align(
+                                  CustomPaint(
+                                    painter: _MapSketch(colors.border),
+                                  ),
+                                  Align(
                                     alignment: Alignment.topLeft,
                                     child: Text(
                                       'Map',
-                                      style: TextStyle(color: Colors.white),
+                                      style: TextStyle(color: scheme.onSurface),
                                     ),
                                   ),
-                                  const Center(
+                                  Center(
                                     child: Icon(
                                       Icons.location_on,
-                                      color: Color(0xff6a8dff),
+                                      color: scheme.primary,
                                       size: 44,
                                     ),
                                   ),
@@ -259,13 +266,13 @@ class _EventDetailsState extends State<EventDetails> {
                                 Expanded(
                                   child: Text(
                                     venue,
-                                    style: const TextStyle(color: Colors.white),
+                                    style: TextStyle(color: scheme.onSurface),
                                   ),
                                 ),
-                                const Icon(Icons.directions, color: muted),
+                                Icon(Icons.directions, color: muted),
                               ],
                             ),
-                            const Align(
+                            Align(
                               alignment: Alignment.centerLeft,
                               child: Text(
                                 'Open Google Maps for directions',
@@ -281,20 +288,20 @@ class _EventDetailsState extends State<EventDetails> {
                       Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          const Text(
+                          Text(
                             'Contact details',
                             style: TextStyle(color: muted, fontSize: 12),
                           ),
                           const SizedBox(height: 10),
                           Row(
                             children: [
-                              const Icon(Icons.phone_outlined, color: muted),
+                              Icon(Icons.phone_outlined, color: muted),
                               const SizedBox(width: 12),
                               Expanded(
                                 child: Text(
                                   e['contactPhone']?.toString() ??
                                       'Not provided',
-                                  style: const TextStyle(color: Colors.white),
+                                  style: TextStyle(color: scheme.onSurface),
                                 ),
                               ),
                             ],
@@ -302,13 +309,13 @@ class _EventDetailsState extends State<EventDetails> {
                           const SizedBox(height: 10),
                           Row(
                             children: [
-                              const Icon(Icons.email_outlined, color: muted),
+                              Icon(Icons.email_outlined, color: muted),
                               const SizedBox(width: 12),
                               Expanded(
                                 child: Text(
                                   e['contactEmail']?.toString() ??
                                       'Not provided',
-                                  style: const TextStyle(color: Colors.white),
+                                  style: TextStyle(color: scheme.onSurface),
                                 ),
                               ),
                             ],
@@ -326,7 +333,7 @@ class _EventDetailsState extends State<EventDetails> {
                                 child: Column(
                                   crossAxisAlignment: CrossAxisAlignment.start,
                                   children: [
-                                    const Text(
+                                    Text(
                                       'Audience',
                                       style: TextStyle(
                                         color: muted,
@@ -337,8 +344,8 @@ class _EventDetailsState extends State<EventDetails> {
                                       e['visibility'] == 'public'
                                           ? 'Open to public'
                                           : 'University only',
-                                      style: const TextStyle(
-                                        color: Colors.white,
+                                      style: TextStyle(
+                                        color: scheme.onSurface,
                                       ),
                                     ),
                                   ],
@@ -348,7 +355,7 @@ class _EventDetailsState extends State<EventDetails> {
                                 child: Column(
                                   crossAxisAlignment: CrossAxisAlignment.start,
                                   children: [
-                                    const Text(
+                                    Text(
                                       'Attendees',
                                       style: TextStyle(
                                         color: muted,
@@ -357,8 +364,8 @@ class _EventDetailsState extends State<EventDetails> {
                                     ),
                                     Text(
                                       '$count / ${capacity > 0 ? capacity : "—"}',
-                                      style: const TextStyle(
-                                        color: Colors.white,
+                                      style: TextStyle(
+                                        color: scheme.onSurface,
                                       ),
                                     ),
                                   ],
@@ -375,8 +382,8 @@ class _EventDetailsState extends State<EventDetails> {
                                         .clamp(0.0, 1.0)
                                         .toDouble()
                                   : 0,
-                              backgroundColor: const Color(0xff17286c),
-                              color: const Color(0xff6a8dff),
+                              backgroundColor: colors.panelAlt,
+                              color: scheme.primary,
                               minHeight: 6,
                             ),
                           ),
@@ -395,10 +402,13 @@ class _EventDetailsState extends State<EventDetails> {
 }
 
 class _MapSketch extends CustomPainter {
+  const _MapSketch(this.color);
+  final Color color;
+
   @override
   void paint(Canvas canvas, Size size) {
     final p = Paint()
-      ..color = const Color(0xff263d89)
+      ..color = color
       ..strokeWidth = 5;
     canvas.drawLine(
       Offset(0, size.height * .8),
@@ -418,5 +428,6 @@ class _MapSketch extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
+  bool shouldRepaint(covariant _MapSketch oldDelegate) =>
+      oldDelegate.color != color;
 }

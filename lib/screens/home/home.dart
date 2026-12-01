@@ -3,6 +3,7 @@ import 'home_event_cards.dart';
 import '../event_details/event_details.dart';
 
 import 'package:event_tracking_app/services/auth.dart';
+import 'package:event_tracking_app/shared/app_themes.dart';
 
 import '../../services/ai_search.dart';
 import '../../data/sample_events.dart';
@@ -160,22 +161,13 @@ class _HomeState extends State<Home> {
   }
 
   Future<void> _pickDateRange() async {
+    // No forced dark Theme here: the picker inherits the active theme.
     final range = await showDateRangePicker(
       context: context,
       firstDate: DateTime(2020),
       lastDate: DateTime(2100, 12, 31),
       initialDateRange: _dateRange,
       helpText: 'Filter events by date',
-      builder: (context, child) => Theme(
-        data: ThemeData.dark().copyWith(
-          colorScheme: const ColorScheme.dark(
-            primary: Color(0xff6a8dff),
-            surface: Color(0xff101b49),
-            onSurface: Colors.white,
-          ),
-        ),
-        child: child!,
-      ),
     );
     if (mounted && range != null) setState(() => _dateRange = range);
   }
@@ -185,6 +177,7 @@ class _HomeState extends State<Home> {
 
   Widget _buildDateFilter() {
     final range = _dateRange;
+    final colors = context.appColors;
     return Row(
       children: [
         Expanded(
@@ -197,9 +190,9 @@ class _HomeState extends State<Home> {
                   : '${_filterDateLabel(range.start)} – ${_filterDateLabel(range.end)}',
             ),
             style: OutlinedButton.styleFrom(
-              foregroundColor: const Color(0xffb8caff),
-              backgroundColor: const Color(0xff090d18),
-              side: const BorderSide(color: Color(0xff304d9e)),
+              foregroundColor: colors.accentText,
+              backgroundColor: colors.panel,
+              side: BorderSide(color: colors.border),
               padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 14),
             ),
           ),
@@ -211,7 +204,7 @@ class _HomeState extends State<Home> {
               _dateRange = null;
               _selectedCategory = 'All Events';
             }),
-            icon: const Icon(Icons.filter_alt_off, color: Color(0xffb8caff)),
+            icon: Icon(Icons.filter_alt_off, color: colors.accentText),
           ),
       ],
     );
@@ -225,19 +218,23 @@ class _HomeState extends State<Home> {
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final colors = context.appColors;
+
     return Scaffold(
       drawer: HomeSidebar(
         userRole: _userRole,
         auth: _auth,
         homeContext: context,
       ),
-      drawerScrimColor: const Color(0x99000000),
+      drawerScrimColor: scheme.scrim.withValues(alpha: .6),
       extendBodyBehindAppBar: true,
-      backgroundColor: const Color(0xff05060a),
+      backgroundColor: theme.scaffoldBackgroundColor,
       appBar: AppBar(
         backgroundColor: Colors.transparent,
         surfaceTintColor: Colors.transparent,
-        foregroundColor: Colors.white,
+        foregroundColor: scheme.onSurface,
         elevation: 0,
         toolbarHeight: 64,
         leadingWidth: 86,
@@ -260,19 +257,19 @@ class _HomeState extends State<Home> {
               padding: const EdgeInsets.all(8),
               decoration: BoxDecoration(
                 shape: BoxShape.circle,
-                color: const Color(0xff0b1a40),
-                border: Border.all(color: const Color(0xff2a55e8)),
+                color: colors.panelAlt,
+                border: Border.all(color: colors.accentEnd),
               ),
-              child: const Stack(
+              child: Stack(
                 clipBehavior: Clip.none,
                 children: [
-                  Icon(Icons.notifications_outlined, size: 26),
+                  const Icon(Icons.notifications_outlined, size: 26),
                   Positioned(
                     right: 0,
                     top: 0,
                     child: CircleAvatar(
                       radius: 4,
-                      backgroundColor: Color(0xff4a8bff),
+                      backgroundColor: colors.accentStart,
                     ),
                   ),
                 ],
@@ -317,12 +314,12 @@ class _HomeState extends State<Home> {
       ),
 
       body: Container(
-        decoration: const BoxDecoration(
+        decoration: BoxDecoration(
           gradient: LinearGradient(
             begin: Alignment.topRight,
             end: Alignment.bottomLeft,
-            colors: [Color(0xff111936), Color(0xff030408), Color(0xff17286c)],
-            stops: [0, .52, 1],
+            colors: [colors.pageStart, colors.pageMid, colors.pageEnd],
+            stops: const [0, .52, 1],
           ),
         ),
         child: SafeArea(
@@ -333,9 +330,9 @@ class _HomeState extends State<Home> {
                 height: 84,
                 padding: const EdgeInsets.fromLTRB(19, 8, 14, 8),
                 decoration: BoxDecoration(
-                  color: const Color(0xff090d18),
+                  color: colors.panel,
                   borderRadius: BorderRadius.circular(24),
-                  border: Border.all(color: const Color(0xff3b63f0)),
+                  border: Border.all(color: colors.accentEnd),
                 ),
                 child: Stack(
                   children: [
@@ -352,14 +349,11 @@ class _HomeState extends State<Home> {
                         }),
                         onSubmitted: (_) => _performAISearch(),
                         textInputAction: TextInputAction.search,
-                        style: const TextStyle(
-                          color: Colors.white,
-                          fontSize: 16,
-                        ),
-                        decoration: const InputDecoration(
+                        style: TextStyle(color: scheme.onSurface, fontSize: 16),
+                        decoration: InputDecoration(
                           hintText: 'What events are you looking for?',
                           hintStyle: TextStyle(
-                            color: Color(0xffa6b9ef),
+                            color: scheme.onSurfaceVariant,
                             fontSize: 16,
                           ),
                           border: InputBorder.none,
@@ -367,7 +361,9 @@ class _HomeState extends State<Home> {
                           focusedBorder: InputBorder.none,
                           filled: false,
                           isDense: true,
-                          contentPadding: EdgeInsets.symmetric(vertical: 8),
+                          contentPadding: const EdgeInsets.symmetric(
+                            vertical: 8,
+                          ),
                         ),
                       ),
                     ),
@@ -378,22 +374,22 @@ class _HomeState extends State<Home> {
                         width: 62,
                         height: 26,
                         decoration: BoxDecoration(
-                          color: const Color(0xff15265b),
+                          color: colors.panelAlt,
                           borderRadius: BorderRadius.circular(20),
                         ),
-                        child: const Row(
+                        child: Row(
                           mainAxisAlignment: MainAxisAlignment.center,
                           children: [
                             Icon(
                               Icons.auto_awesome,
                               size: 14,
-                              color: Color(0xffb8caff),
+                              color: colors.accentText,
                             ),
-                            SizedBox(width: 5),
+                            const SizedBox(width: 5),
                             Text(
                               'AI',
                               style: TextStyle(
-                                color: Color(0xffb8caff),
+                                color: colors.accentText,
                                 fontSize: 12,
                               ),
                             ),
@@ -408,10 +404,10 @@ class _HomeState extends State<Home> {
                         child: IconButton(
                           tooltip: 'Clear search',
                           onPressed: _clearSearch,
-                          icon: const Icon(
+                          icon: Icon(
                             Icons.close,
                             size: 18,
-                            color: Colors.white70,
+                            color: scheme.onSurfaceVariant,
                           ),
                         ),
                       ),
@@ -422,10 +418,10 @@ class _HomeState extends State<Home> {
                         width: 38,
                         height: 38,
                         child: DecoratedBox(
-                          decoration: const BoxDecoration(
+                          decoration: BoxDecoration(
                             shape: BoxShape.circle,
                             gradient: LinearGradient(
-                              colors: [Color(0xff6a8dff), Color(0xff2a55e8)],
+                              colors: [colors.accentStart, colors.accentEnd],
                               begin: Alignment.topLeft,
                               end: Alignment.bottomRight,
                             ),
@@ -437,18 +433,18 @@ class _HomeState extends State<Home> {
                                 ? null
                                 : _performAISearch,
                             icon: _isSearching
-                                ? const SizedBox(
+                                ? SizedBox(
                                     width: 18,
                                     height: 18,
                                     child: CircularProgressIndicator(
                                       strokeWidth: 2,
-                                      color: Colors.white,
+                                      color: colors.onAccent,
                                     ),
                                   )
-                                : const Icon(
+                                : Icon(
                                     Icons.arrow_upward,
                                     size: 28,
-                                    color: Colors.white,
+                                    color: colors.onAccent,
                                   ),
                           ),
                         ),
@@ -474,24 +470,24 @@ class _HomeState extends State<Home> {
                           padding: const EdgeInsets.symmetric(horizontal: 14),
                           decoration: BoxDecoration(
                             borderRadius: BorderRadius.circular(24),
-                            color: const Color(0xff090d18),
+                            color: colors.panel,
                             gradient: selected
-                                ? const LinearGradient(
+                                ? LinearGradient(
                                     colors: [
-                                      Color(0xff6a8dff),
-                                      Color(0xff2a55e8),
+                                      colors.accentStart,
+                                      colors.accentEnd,
                                     ],
                                   )
                                 : null,
-                            border: Border.all(color: const Color(0xff304d9e)),
+                            border: Border.all(color: colors.border),
                           ),
                           child: Text(
                             category,
                             style: TextStyle(
                               fontSize: 14,
                               color: selected
-                                  ? Colors.white
-                                  : const Color(0xffb8caff),
+                                  ? colors.onAccent
+                                  : scheme.onSurfaceVariant,
                             ),
                           ),
                         ),
@@ -505,11 +501,7 @@ class _HomeState extends State<Home> {
               const SizedBox(height: 16),
               Row(
                 children: [
-                  const Icon(
-                    Icons.auto_awesome,
-                    size: 16,
-                    color: Color(0xff6a8dff),
-                  ),
+                  Icon(Icons.auto_awesome, size: 16, color: scheme.primary),
                   const SizedBox(width: 8),
                   Text(
                     _isSearching
@@ -517,8 +509,8 @@ class _HomeState extends State<Home> {
                         : _results != null
                         ? 'Sorted by: AI search'
                         : 'Sorted by: your interests',
-                    style: const TextStyle(
-                      color: Color(0xffa6b9ef),
+                    style: TextStyle(
+                      color: scheme.onSurfaceVariant,
                       fontSize: 13,
                     ),
                   ),
@@ -526,10 +518,7 @@ class _HomeState extends State<Home> {
               ),
               const SizedBox(height: 10),
               if (_searchError != null)
-                Text(
-                  _searchError!,
-                  style: const TextStyle(color: Colors.orangeAccent),
-                ),
+                Text(_searchError!, style: TextStyle(color: scheme.error)),
               if (_roleLoading)
                 const Center(child: CircularProgressIndicator())
               else
@@ -554,7 +543,7 @@ class _HomeState extends State<Home> {
                   e['title'].toString().toLowerCase().contains('workshop')),
         )
         .toList();
-    return buildHomeEventCards(events, (event, colors) async {
+    return buildHomeEventCards(context, events, (event, colors) async {
       await Navigator.push(
         context,
         MaterialPageRoute<void>(

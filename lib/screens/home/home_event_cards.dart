@@ -1,4 +1,5 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:event_tracking_app/shared/app_themes.dart';
 
 String _eventDate(dynamic value) {
   final parsed = DateTime.tryParse(value.toString());
@@ -9,27 +10,35 @@ String _eventDate(dynamic value) {
 }
 
 List<Widget> buildHomeEventCards(
+  BuildContext context,
   List<Map<String, dynamic>> events,
   Future<void> Function(Map<String, dynamic>, List<Color>) onOpen,
 ) {
+  final scheme = Theme.of(context).colorScheme;
+  final colors = context.appColors;
+
   if (events.isEmpty) {
     return [
-      const Padding(
-        padding: EdgeInsets.all(32),
+      Padding(
+        padding: const EdgeInsets.all(32),
         child: Center(
           child: Text(
             'No matching events found',
-            style: TextStyle(color: Colors.white),
+            style: TextStyle(color: scheme.onSurface),
           ),
         ),
       ),
     ];
   }
+
+  // Brand-fixed poster placeholder gradients (same in both modes; the white
+  // text/circles below sit on these saturated colors, so they stay legible).
   const palettes = [
     [Color(0xff6a8dff), Color(0xff1b3fbf)],
     [Color(0xff4aa3ff), Color(0xff2a55e8)],
     [Color(0xff7a6cff), Color(0xff1b3fbf)],
   ];
+
   return List.generate(events.length, (i) {
     final e = events[i];
     final poster = e['posterUrl']?.toString() ?? '';
@@ -49,9 +58,9 @@ List<Widget> buildHomeEventCards(
             child: Container(
               width: 44,
               height: 44,
-              decoration: const BoxDecoration(
+              decoration: BoxDecoration(
                 shape: BoxShape.circle,
-                color: Color(0x24ffffff),
+                color: Colors.white.withValues(alpha: .14),
               ),
             ),
           ),
@@ -61,16 +70,19 @@ List<Widget> buildHomeEventCards(
             child: Container(
               width: 70,
               height: 70,
-              decoration: const BoxDecoration(
+              decoration: BoxDecoration(
                 shape: BoxShape.circle,
-                color: Color(0x2affffff),
+                color: Colors.white.withValues(alpha: .16),
               ),
             ),
           ),
-          const Center(
+          Center(
             child: Text(
               'Poster',
-              style: TextStyle(color: Color(0xffe0e8ff), fontSize: 14),
+              style: TextStyle(
+                color: Colors.white.withValues(alpha: .9),
+                fontSize: 14,
+              ),
             ),
           ),
         ],
@@ -84,11 +96,11 @@ List<Widget> buildHomeEventCards(
         margin: const EdgeInsets.only(bottom: 20),
         decoration: BoxDecoration(
           borderRadius: BorderRadius.circular(24),
-          border: Border.all(color: const Color(0xff304d9e)),
-          gradient: const LinearGradient(
+          border: Border.all(color: colors.border),
+          gradient: LinearGradient(
             begin: Alignment.topCenter,
             end: Alignment.bottomCenter,
-            colors: [Color(0xff0c101c), Color(0xff05070d)],
+            colors: [colors.cardTop, colors.cardBottom],
           ),
         ),
         clipBehavior: Clip.antiAlias,
@@ -117,8 +129,8 @@ List<Widget> buildHomeEventCards(
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       textAlign: TextAlign.center,
-                      style: const TextStyle(
-                        color: Colors.white,
+                      style: TextStyle(
+                        color: scheme.onSurface,
                         fontSize: 18,
                         fontWeight: FontWeight.normal,
                       ),
@@ -127,10 +139,7 @@ List<Widget> buildHomeEventCards(
                   const SizedBox(height: 5),
                   Text(
                     _eventDate(e['date']),
-                    style: const TextStyle(
-                      color: Color(0xff82aaff),
-                      fontSize: 14,
-                    ),
+                    style: TextStyle(color: colors.accentText, fontSize: 14),
                   ),
                 ],
               ),
