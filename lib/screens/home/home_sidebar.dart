@@ -178,80 +178,7 @@ class HomeSidebar extends StatelessWidget {
                     ],
                   ),
                 ),
-                const Padding(
-                  padding: EdgeInsets.symmetric(horizontal: 28),
-                  child: Divider(height: 1, color: Color(0xff2a3f8f)),
-                ),
-                Expanded(
-                  child: ListView(
-                    padding: const EdgeInsets.fromLTRB(24, 25, 24, 8),
-                    children: [
-                      _buildDrawerItem(
-                        icon: Icons.home_outlined,
-                        title: 'Home',
-                        active: true,
-                        onTap: () => Navigator.pop(homeContext),
-                      ),
-                      _buildDrawerItem(
-                        icon: Icons.event_available_outlined,
-                        title: 'Booked Events',
-                        onTap: () => _openDrawerPage(const EventJoined()),
-                      ),
-                      _buildDrawerItem(
-                        icon: Icons.location_on_outlined,
-                        title: 'Campus Map',
-                        onTap: () =>
-                            _openDrawerPage(CampusMap(userRole: userRole)),
-                      ),
-                      _buildDrawerItem(
-                        icon: Icons.settings_outlined,
-                        title: 'Settings',
-                        onTap: () => _openDrawerPage(const UserSettings()),
-                      ),
-                      if (_canManageEvents) ...[
-                        const Divider(color: Color(0xff2a3f8f)),
-                        const Text(
-                          'EVENT MANAGEMENT',
-                          style: TextStyle(
-                            color: Color(0xff9fb2ea),
-                            fontSize: 12,
-                          ),
-                        ),
-                        _buildDrawerItem(
-                          icon: Icons.add_circle_outline,
-                          title: 'Create Event',
-                          onTap: () => _showPlaceholder('Create Event'),
-                        ),
-                        _buildDrawerItem(
-                          icon: Icons.event_note_outlined,
-                          title: 'Manage My Events',
-                          onTap: () => _showPlaceholder('Manage My Events'),
-                        ),
-                      ],
-                      if (_isAdmin) ...[
-                        const Divider(color: Color(0xff2a3f8f)),
-                        const Text(
-                          'ADMINISTRATION',
-                          style: TextStyle(
-                            color: Color(0xff9fb2ea),
-                            fontSize: 12,
-                          ),
-                        ),
-                        _buildDrawerItem(
-                          icon: Icons.fact_check_outlined,
-                          title: 'Review Event Submissions',
-                          onTap: () =>
-                              _showPlaceholder('Review Event Submissions'),
-                        ),
-                        _buildDrawerItem(
-                          icon: Icons.admin_panel_settings_outlined,
-                          title: 'User Management',
-                          onTap: () => _showPlaceholder('User Management'),
-                        ),
-                      ],
-                    ],
-                  ),
-                ),
+
                 Padding(
                   padding: const EdgeInsets.fromLTRB(24, 0, 24, 38),
                   child: Column(
@@ -337,7 +264,85 @@ class HomeSidebar extends StatelessWidget {
                           ),
                         ),
                       ),
-                      const SizedBox(height: 16),
+                    ],
+                  ),
+                ),
+
+                const Padding(
+                  padding: EdgeInsets.symmetric(horizontal: 28),
+                  child: Divider(height: 1, color: Color(0xff2a3f8f)),
+                ),
+                Expanded(
+                  child: ListView(
+                    padding: const EdgeInsets.fromLTRB(24, 25, 24, 8),
+                    children: [
+                      _buildDrawerItem(
+                        icon: Icons.home_outlined,
+                        title: 'Home',
+                        active: true,
+                        onTap: () => Navigator.pop(homeContext),
+                      ),
+                      _buildDrawerItem(
+                        icon: Icons.event_available_outlined,
+                        title: 'Booked Events',
+                        onTap: () => _openDrawerPage(const EventJoined()),
+                      ),
+                      _buildDrawerItem(
+                        icon: Icons.location_on_outlined,
+                        title: 'Campus Map',
+                        onTap: () =>
+                            _openDrawerPage(CampusMap(userRole: userRole)),
+                      ),
+                      _buildDrawerItem(
+                        icon: Icons.settings_outlined,
+                        title: 'Settings',
+                        onTap: () => _openDrawerPage(const UserSettings()),
+                      ),
+                      if (_canManageEvents) ...[
+                        const Divider(color: Color(0xff2a3f8f)),
+                        const Text(
+                          'EVENT MANAGEMENT',
+                          style: TextStyle(
+                            color: Color(0xff9fb2ea),
+                            fontSize: 12,
+                          ),
+                        ),
+                        _buildDrawerItem(
+                          icon: Icons.add_circle_outline,
+                          title: 'Create Event',
+                          onTap: () => _showPlaceholder('Create Event'),
+                        ),
+                        _buildDrawerItem(
+                          icon: Icons.event_note_outlined,
+                          title: 'Manage My Events',
+                          onTap: () => _showPlaceholder('Manage My Events'),
+                        ),
+                      ],
+                      if (_isAdmin) ...[
+                        const Divider(color: Color(0xff2a3f8f)),
+                        const Text(
+                          'ADMINISTRATION',
+                          style: TextStyle(
+                            color: Color(0xff9fb2ea),
+                            fontSize: 12,
+                          ),
+                        ),
+                        _buildDrawerItem(
+                          icon: Icons.fact_check_outlined,
+                          title: 'Review Event Submissions',
+                          onTap: () =>
+                              _showPlaceholder('Review Event Submissions'),
+                        ),
+                        _buildDrawerItem(
+                          icon: Icons.admin_panel_settings_outlined,
+                          title: 'User Management',
+                          onTap: () => _showPlaceholder('User Management'),
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 16),
                       _buildDrawerItem(
                         icon: Icons.logout,
                         title: 'Log out',
@@ -347,9 +352,6 @@ class HomeSidebar extends StatelessWidget {
                           await auth.signOut();
                         },
                       ),
-                    ],
-                  ),
-                ),
               ],
             ),
           ),
