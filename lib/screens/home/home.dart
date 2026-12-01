@@ -1,4 +1,5 @@
-import '../campus_map/campus_map.dart';
+import 'home_sidebar.dart';
+import 'home_event_cards.dart';
 import '../event_details/event_details.dart';
 
 import 'package:event_tracking_app/services/auth.dart';
@@ -9,9 +10,6 @@ import '../../data/sample_events.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
-import 'package:event_tracking_app/screens/settings/settings.dart';
-import 'package:event_tracking_app/screens/profile/profile.dart';
-import 'package:event_tracking_app/screens/event_booked/event_booked.dart';
 
 class Home extends StatefulWidget {
   const Home({super.key});
@@ -219,355 +217,20 @@ class _HomeState extends State<Home> {
     );
   }
 
-  bool get _canManageEvents => _userRole == 'organizer' || _userRole == 'admin';
-
-  bool get _isAdmin => _userRole == 'admin';
-
   @override
   void dispose() {
     _searchController.dispose();
     super.dispose();
   }
 
-  void _showPlaceholder(String feature) {
-    Navigator.pop(context);
-
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text('$feature will be implemented later.')),
-    );
-  }
-
-  Widget _buildDrawerItem({
-    required IconData icon,
-    required String title,
-    required VoidCallback onTap,
-    bool active = false,
-    bool outlined = false,
-  }) {
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 10),
-      child: Material(
-        color: Colors.transparent,
-        child: Ink(
-          height: 56,
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(28),
-            gradient: active
-                ? const LinearGradient(
-                    colors: [Color(0xff6a8dff), Color(0xff2a55e8)],
-                    begin: Alignment.topLeft,
-                    end: Alignment.bottomRight,
-                  )
-                : null,
-            border: outlined
-                ? Border.all(color: const Color(0xff3b63f0))
-                : null,
-          ),
-          child: InkWell(
-            borderRadius: BorderRadius.circular(28),
-            onTap: onTap,
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 24),
-              child: Row(
-                children: [
-                  Icon(
-                    icon,
-                    size: 24,
-                    color: active ? Colors.white : const Color(0xffbcd0ff),
-                  ),
-                  const SizedBox(width: 18),
-                  Expanded(
-                    child: Text(
-                      title,
-                      style: TextStyle(
-                        fontSize: 16,
-                        fontWeight: FontWeight.w500,
-                        color: active ? Colors.white : const Color(0xffd5dbf0),
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-
-  void _openDrawerPage(Widget page) {
-    Navigator.pop(context);
-    Navigator.push(context, MaterialPageRoute(builder: (_) => page));
-  }
-
-  Widget _buildSidebar() {
-    final user = FirebaseAuth.instance.currentUser;
-    return Drawer(
-      width: 320,
-      backgroundColor: const Color(0xff04060f),
-      surfaceTintColor: Colors.transparent,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.horizontal(right: Radius.circular(28)),
-        side: BorderSide(color: Color(0xff304d9e)),
-      ),
-      clipBehavior: Clip.antiAlias,
-      child: Container(
-        decoration: const BoxDecoration(
-          gradient: LinearGradient(
-            begin: Alignment.topLeft,
-            end: Alignment.bottomRight,
-            colors: [Color(0xff0a1026), Color(0xff04060f), Color(0xff02030a)],
-            stops: [0, .45, 1],
-          ),
-        ),
-        child: Container(
-          decoration: const BoxDecoration(
-            gradient: RadialGradient(
-              center: Alignment.bottomLeft,
-              radius: 1.15,
-              colors: [Color(0x592a55e8), Color(0x002a55e8)],
-            ),
-          ),
-          child: SafeArea(
-            child: Column(
-              children: [
-                Container(
-                  padding: const EdgeInsets.fromLTRB(28, 48, 18, 24),
-                  decoration: const BoxDecoration(
-                    gradient: LinearGradient(
-                      begin: Alignment.topCenter,
-                      end: Alignment.bottomCenter,
-                      colors: [Color(0x731b3fbf), Color(0x001b3fbf)],
-                    ),
-                  ),
-                  child: Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      const Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              'ByteChew',
-                              style: TextStyle(
-                                color: Colors.white,
-                                fontSize: 30,
-                                fontWeight: FontWeight.w500,
-                              ),
-                            ),
-                            SizedBox(height: 4),
-                            Text(
-                              'Campus events, found for you',
-                              style: TextStyle(
-                                color: Color(0xff9fb2ea),
-                                fontSize: 14,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                      Container(
-                        width: 40,
-                        height: 40,
-                        decoration: BoxDecoration(
-                          shape: BoxShape.circle,
-                          color: const Color(0xff0b1a40),
-                          border: Border.all(color: const Color(0xff2a55e8)),
-                        ),
-                        child: IconButton(
-                          tooltip: 'Close menu',
-                          padding: EdgeInsets.zero,
-                          icon: const Icon(Icons.close, color: Colors.white),
-                          onPressed: () => Navigator.pop(context),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                const Padding(
-                  padding: EdgeInsets.symmetric(horizontal: 28),
-                  child: Divider(height: 1, color: Color(0xff2a3f8f)),
-                ),
-                Expanded(
-                  child: ListView(
-                    padding: const EdgeInsets.fromLTRB(24, 25, 24, 8),
-                    children: [
-                      _buildDrawerItem(
-                        icon: Icons.home_outlined,
-                        title: 'Home',
-                        active: true,
-                        onTap: () => Navigator.pop(context),
-                      ),
-                      _buildDrawerItem(
-                        icon: Icons.event_available_outlined,
-                        title: 'Booked Events',
-                        onTap: () => _openDrawerPage(const EventJoined()),
-                      ),
-                      _buildDrawerItem(
-                        icon: Icons.location_on_outlined,
-                        title: 'Campus Map',
-                        onTap: () =>
-                            _openDrawerPage(CampusMap(userRole: _userRole)),
-                      ),
-                      _buildDrawerItem(
-                        icon: Icons.settings_outlined,
-                        title: 'Settings',
-                        onTap: () => _openDrawerPage(const UserSettings()),
-                      ),
-                      if (_canManageEvents) ...[
-                        const Divider(color: Color(0xff2a3f8f)),
-                        const Text(
-                          'EVENT MANAGEMENT',
-                          style: TextStyle(
-                            color: Color(0xff9fb2ea),
-                            fontSize: 12,
-                          ),
-                        ),
-                        _buildDrawerItem(
-                          icon: Icons.add_circle_outline,
-                          title: 'Create Event',
-                          onTap: () => _showPlaceholder('Create Event'),
-                        ),
-                        _buildDrawerItem(
-                          icon: Icons.event_note_outlined,
-                          title: 'Manage My Events',
-                          onTap: () => _showPlaceholder('Manage My Events'),
-                        ),
-                      ],
-                      if (_isAdmin) ...[
-                        const Divider(color: Color(0xff2a3f8f)),
-                        const Text(
-                          'ADMINISTRATION',
-                          style: TextStyle(
-                            color: Color(0xff9fb2ea),
-                            fontSize: 12,
-                          ),
-                        ),
-                        _buildDrawerItem(
-                          icon: Icons.fact_check_outlined,
-                          title: 'Review Event Submissions',
-                          onTap: () =>
-                              _showPlaceholder('Review Event Submissions'),
-                        ),
-                        _buildDrawerItem(
-                          icon: Icons.admin_panel_settings_outlined,
-                          title: 'User Management',
-                          onTap: () => _showPlaceholder('User Management'),
-                        ),
-                      ],
-                    ],
-                  ),
-                ),
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(24, 0, 24, 38),
-                  child: Column(
-                    children: [
-                      const Divider(color: Color(0xff2a3f8f), height: 1),
-                      const SizedBox(height: 16),
-                      Material(
-                        color: Colors.transparent,
-                        child: Ink(
-                          height: 72,
-                          decoration: BoxDecoration(
-                            borderRadius: BorderRadius.circular(36),
-                            border: Border.all(color: const Color(0xff2a3f8f)),
-                            gradient: const LinearGradient(
-                              begin: Alignment.topCenter,
-                              end: Alignment.bottomCenter,
-                              colors: [Color(0xff07102a), Color(0xff0f1f55)],
-                            ),
-                          ),
-                          child: InkWell(
-                            borderRadius: BorderRadius.circular(36),
-                            onTap: () => _openDrawerPage(const Profile()),
-                            child: Padding(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 13,
-                              ),
-                              child: Row(
-                                children: [
-                                  Container(
-                                    width: 52,
-                                    height: 52,
-                                    decoration: BoxDecoration(
-                                      shape: BoxShape.circle,
-                                      color: const Color(0xff0b1a40),
-                                      border: Border.all(
-                                        color: const Color(0xff5b8cff),
-                                        width: 2,
-                                      ),
-                                    ),
-                                    child: const Icon(
-                                      Icons.person_outline,
-                                      color: Colors.white,
-                                      size: 34,
-                                    ),
-                                  ),
-                                  const SizedBox(width: 14),
-                                  Expanded(
-                                    child: Column(
-                                      mainAxisAlignment:
-                                          MainAxisAlignment.center,
-                                      crossAxisAlignment:
-                                          CrossAxisAlignment.start,
-                                      children: [
-                                        Text(
-                                          user?.displayName ??
-                                              user?.email?.split('@').first ??
-                                              'Name',
-                                          maxLines: 1,
-                                          overflow: TextOverflow.ellipsis,
-                                          style: const TextStyle(
-                                            color: Colors.white,
-                                            fontSize: 17,
-                                            fontWeight: FontWeight.w500,
-                                          ),
-                                        ),
-                                        const Text(
-                                          'View profile',
-                                          style: TextStyle(
-                                            color: Color(0xff8fa6e8),
-                                            fontSize: 13,
-                                          ),
-                                        ),
-                                      ],
-                                    ),
-                                  ),
-                                  const Icon(
-                                    Icons.chevron_right,
-                                    color: Color(0xff8fa6e8),
-                                  ),
-                                ],
-                              ),
-                            ),
-                          ),
-                        ),
-                      ),
-                      const SizedBox(height: 16),
-                      _buildDrawerItem(
-                        icon: Icons.logout,
-                        title: 'Log out',
-                        outlined: true,
-                        onTap: () async {
-                          Navigator.pop(context);
-                          await _auth.signOut();
-                        },
-                      ),
-                    ],
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      drawer: _buildSidebar(),
+      drawer: HomeSidebar(
+        userRole: _userRole,
+        auth: _auth,
+        homeContext: context,
+      ),
       drawerScrimColor: const Color(0x99000000),
       extendBodyBehindAppBar: true,
       backgroundColor: const Color(0xff05060a),
@@ -878,14 +541,6 @@ class _HomeState extends State<Home> {
     );
   }
 
-  String _eventDate(dynamic value) {
-    final parsed = DateTime.tryParse(value.toString());
-    if (parsed == null) return 'Date to be announced';
-    final d = parsed.toUtc().add(const Duration(hours: 8));
-    String two(int n) => n.toString().padLeft(2, '0');
-    return '${two(d.day)}.${two(d.month)}.${d.year} | ${d.hour % 12 == 0 ? 12 : d.hour % 12}.${two(d.minute)}${d.hour < 12 ? 'AM' : 'PM'}';
-  }
-
   List<Widget> _buildEvents() {
     final visible = _visibleEvents;
     final allowedIds = visible.map((e) => e['id']).toSet();
@@ -899,140 +554,14 @@ class _HomeState extends State<Home> {
                   e['title'].toString().toLowerCase().contains('workshop')),
         )
         .toList();
-    if (events.isEmpty) {
-      return [
-        const Padding(
-          padding: EdgeInsets.all(32),
-          child: Center(
-            child: Text(
-              'No matching events found',
-              style: TextStyle(color: Colors.white),
-            ),
-          ),
-        ),
-      ];
-    }
-    const palettes = [
-      [Color(0xff6a8dff), Color(0xff1b3fbf)],
-      [Color(0xff4aa3ff), Color(0xff2a55e8)],
-      [Color(0xff7a6cff), Color(0xff1b3fbf)],
-    ];
-    return List.generate(events.length, (i) {
-      final e = events[i];
-      final poster = e['posterUrl']?.toString() ?? '';
-      final placeholder = Container(
-        decoration: BoxDecoration(
-          gradient: LinearGradient(
-            begin: Alignment.topLeft,
-            end: Alignment.bottomCenter,
-            colors: palettes[i % 3],
-          ),
-        ),
-        child: Stack(
-          children: [
-            Positioned(
-              left: 38,
-              bottom: 11,
-              child: Container(
-                width: 44,
-                height: 44,
-                decoration: const BoxDecoration(
-                  shape: BoxShape.circle,
-                  color: Color(0x24ffffff),
-                ),
-              ),
-            ),
-            Positioned(
-              right: 35,
-              top: 14,
-              child: Container(
-                width: 70,
-                height: 70,
-                decoration: const BoxDecoration(
-                  shape: BoxShape.circle,
-                  color: Color(0x2affffff),
-                ),
-              ),
-            ),
-            const Center(
-              child: Text(
-                'Poster',
-                style: TextStyle(color: Color(0xffe0e8ff), fontSize: 14),
-              ),
-            ),
-          ],
+    return buildHomeEventCards(events, (event, colors) async {
+      await Navigator.push(
+        context,
+        MaterialPageRoute<void>(
+          builder: (_) => EventDetails(event: event, posterColors: colors),
         ),
       );
-      return GestureDetector(
-        onTap: () async {
-          await Navigator.push(
-            context,
-            MaterialPageRoute<void>(
-              builder: (_) =>
-                  EventDetails(event: e, posterColors: palettes[i % 3]),
-            ),
-          );
-          if (mounted) setState(() {});
-        },
-        child: Container(
-          margin: const EdgeInsets.only(bottom: 20),
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(24),
-            border: Border.all(color: const Color(0xff304d9e)),
-            gradient: const LinearGradient(
-              begin: Alignment.topCenter,
-              end: Alignment.bottomCenter,
-              colors: [Color(0xff0c101c), Color(0xff05070d)],
-            ),
-          ),
-          clipBehavior: Clip.antiAlias,
-          child: Column(
-            children: [
-              SizedBox(
-                height: 109,
-                width: double.infinity,
-                child: poster.isEmpty
-                    ? placeholder
-                    : Image.network(
-                        poster,
-                        fit: BoxFit.cover,
-                        errorBuilder: (_, _, _) => placeholder,
-                      ),
-              ),
-              SizedBox(
-                height: 65,
-                child: Column(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 8),
-                      child: Text(
-                        e['title'].toString().toUpperCase(),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        textAlign: TextAlign.center,
-                        style: const TextStyle(
-                          color: Colors.white,
-                          fontSize: 18,
-                          fontWeight: FontWeight.normal,
-                        ),
-                      ),
-                    ),
-                    const SizedBox(height: 5),
-                    Text(
-                      _eventDate(e['date']),
-                      style: const TextStyle(
-                        color: Color(0xff82aaff),
-                        fontSize: 14,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ],
-          ),
-        ),
-      );
+      if (mounted) setState(() {});
     });
   }
 }
