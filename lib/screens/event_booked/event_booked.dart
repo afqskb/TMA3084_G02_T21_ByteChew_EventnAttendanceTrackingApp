@@ -6,7 +6,7 @@ class EventJoined extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('Joined Events')),
+      appBar: AppBar(title: const Text('Booked Events')),
       body: const Center(
         child: Text('List of joined events will be displayed here.'),
       ),
