@@ -6,6 +6,7 @@ import 'package:latlong2/latlong.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import 'package:event_tracking_app/shared/app_themes.dart';
 import '../../data/sample_events.dart';
 import '../event_details/event_details.dart';
 
@@ -18,8 +19,6 @@ class CampusMap extends StatefulWidget {
 
 class _CampusMapState extends State<CampusMap> {
   static const center = LatLng(1.465, 110.428);
-  static const blue = Color(0xff3158ef);
-  static const muted = Color(0xffa6b9ef);
   final MapController _map = MapController();
   Timer? _timer;
   String? _selected;
@@ -107,6 +106,10 @@ class _CampusMapState extends State<CampusMap> {
   );
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final colors = context.appColors;
+
     final events = sampleEvents.where(_available).toList();
     final groups = <LatLng, List<Map<String, dynamic>>>{};
     for (final e in events) {
@@ -118,18 +121,14 @@ class _CampusMapState extends State<CampusMap> {
     }
     final current = selected;
     return Scaffold(
-      backgroundColor: const Color(0xff080d27),
+      backgroundColor: theme.scaffoldBackgroundColor,
       body: Container(
-        decoration: const BoxDecoration(
+        decoration: BoxDecoration(
           gradient: LinearGradient(
             begin: Alignment.topRight,
             end: Alignment.bottomLeft,
-            colors: [
-              Color(0xff3c70dc),
-              Color(0xff0a1239),
-              Color(0xff080d27),
-              Color(0xff25195f),
-            ],
+            colors: [colors.pageStart, colors.pageMid, colors.pageEnd],
+            stops: const [0, .52, 1],
           ),
         ),
         child: SafeArea(
@@ -144,14 +143,14 @@ class _CampusMapState extends State<CampusMap> {
                   children: [
                     IconButton(
                       onPressed: () => Navigator.pop(context),
-                      icon: const Icon(Icons.arrow_back, color: Colors.white),
+                      icon: Icon(Icons.arrow_back, color: scheme.onSurface),
                     ),
-                    const Expanded(
+                    Expanded(
                       child: Text(
                         'Campus Map',
                         textAlign: TextAlign.center,
                         style: TextStyle(
-                          color: Colors.white,
+                          color: scheme.onSurface,
                           fontSize: 23,
                           fontWeight: FontWeight.bold,
                         ),
@@ -160,7 +159,7 @@ class _CampusMapState extends State<CampusMap> {
                     IconButton(
                       tooltip: 'Reset map',
                       onPressed: () => _map.move(center, 16),
-                      icon: const Icon(Icons.my_location, color: Colors.white),
+                      icon: Icon(Icons.my_location, color: scheme.onSurface),
                     ),
                   ],
                 ),
@@ -170,10 +169,7 @@ class _CampusMapState extends State<CampusMap> {
                   padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
                   child: Container(
                     decoration: BoxDecoration(
-                      border: Border.all(
-                        color: const Color(0xff2a3f8f),
-                        width: 1.5,
-                      ),
+                      border: Border.all(color: colors.border, width: 1.5),
                       borderRadius: BorderRadius.circular(28),
                     ),
                     child: ClipRRect(
@@ -191,7 +187,8 @@ class _CampusMapState extends State<CampusMap> {
                             ),
                             children: [
                               TileLayer(
-                                urlTemplate: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
+                                urlTemplate:
+                                    'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
                                 userAgentPackageName:
                                     'com.bytechew.event_tracking_app',
                               ),
@@ -220,13 +217,9 @@ class _CampusMapState extends State<CampusMap> {
                                                       vertical: 4,
                                                     ),
                                                 decoration: BoxDecoration(
-                                                  color: const Color(
-                                                    0xff101b49,
-                                                  ),
+                                                  color: colors.panelAlt,
                                                   border: Border.all(
-                                                    color: const Color(
-                                                      0xff82aaff,
-                                                    ),
+                                                    color: colors.accentText,
                                                   ),
                                                   borderRadius:
                                                       BorderRadius.circular(20),
@@ -238,19 +231,19 @@ class _CampusMapState extends State<CampusMap> {
                                                   maxLines: 1,
                                                   overflow:
                                                       TextOverflow.ellipsis,
-                                                  style: const TextStyle(
-                                                    color: Colors.white,
+                                                  style: TextStyle(
+                                                    color: scheme.onSurface,
                                                     fontSize: 11,
                                                   ),
                                                 ),
                                               ),
-                                              const Icon(
+                                              Icon(
                                                 Icons.location_on,
                                                 size: 46,
-                                                color: blue,
+                                                color: scheme.primary,
                                                 shadows: [
                                                   Shadow(
-                                                    color: Colors.white,
+                                                    color: scheme.surface,
                                                     blurRadius: 5,
                                                   ),
                                                 ],
@@ -293,13 +286,13 @@ class _CampusMapState extends State<CampusMap> {
                             child: Container(
                               padding: const EdgeInsets.all(8),
                               decoration: BoxDecoration(
-                                color: const Color(0xff101b49),
+                                color: colors.panelAlt,
                                 borderRadius: BorderRadius.circular(12),
                               ),
                               child: Text(
                                 '${events.length} available events · demo pins',
-                                style: const TextStyle(
-                                  color: Colors.white,
+                                style: TextStyle(
+                                  color: scheme.onSurface,
                                   fontSize: 12,
                                 ),
                               ),
@@ -323,179 +316,183 @@ class _CampusMapState extends State<CampusMap> {
     );
   }
 
-  Widget _control(IconData icon, VoidCallback action) => Material(
-    color: const Color(0xff101b49),
-    shape: const CircleBorder(side: BorderSide(color: blue)),
-    child: IconButton(
-      onPressed: action,
-      icon: Icon(icon, color: Colors.white),
-    ),
-  );
-  Widget _popup(Map<String, dynamic> e, List<Map<String, dynamic>> sameVenue) =>
-      Container(
-        width: double.infinity,
-        decoration: const BoxDecoration(
-          gradient: LinearGradient(
-            begin: Alignment.topCenter,
-            end: Alignment.bottomCenter,
-            colors: [Color(0xff101b49), Color(0xff080d20)],
-          ),
-          borderRadius: BorderRadius.vertical(top: Radius.circular(36)),
-          border: Border(top: BorderSide(color: blue)),
+  Widget _control(IconData icon, VoidCallback action) {
+    final scheme = Theme.of(context).colorScheme;
+    return Material(
+      color: context.appColors.panelAlt,
+      shape: CircleBorder(side: BorderSide(color: scheme.primary)),
+      child: IconButton(
+        onPressed: action,
+        icon: Icon(icon, color: scheme.onSurface),
+      ),
+    );
+  }
+
+  Widget _popup(Map<String, dynamic> e, List<Map<String, dynamic>> sameVenue) {
+    final scheme = Theme.of(context).colorScheme;
+    final colors = context.appColors;
+    final muted = scheme.onSurfaceVariant;
+
+    // Brand-fixed poster placeholder (white text on saturated gradient).
+    const posterLabel = Center(
+      child: Text('Poster', style: TextStyle(color: Colors.white)),
+    );
+
+    return Container(
+      width: double.infinity,
+      decoration: BoxDecoration(
+        gradient: LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: [colors.panelAlt, colors.panel],
         ),
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.fromLTRB(24, 14, 24, 24),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Center(
-                child: Container(
-                  width: 60,
-                  height: 5,
-                  decoration: BoxDecoration(
-                    color: blue,
-                    borderRadius: BorderRadius.circular(8),
-                  ),
+        borderRadius: const BorderRadius.vertical(top: Radius.circular(36)),
+        border: Border(top: BorderSide(color: scheme.primary)),
+      ),
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.fromLTRB(24, 14, 24, 24),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Center(
+              child: Container(
+                width: 60,
+                height: 5,
+                decoration: BoxDecoration(
+                  color: scheme.primary,
+                  borderRadius: BorderRadius.circular(8),
                 ),
               ),
-              Row(
-                children: [
-                  const Spacer(),
-                  IconButton(
-                    onPressed: () => setState(() => _selected = null),
-                    icon: const Icon(Icons.close, color: Colors.white),
-                  ),
-                ],
-              ),
-              if (sameVenue.length > 1)
-                Wrap(
-                  spacing: 6,
-                  children: sameVenue
-                      .map(
-                        (v) => ChoiceChip(
-                          label: Text('${v['title']}'),
-                          selected: v['id'] == e['id'],
-                          onSelected: (_) =>
-                              setState(() => _selected = v['id'].toString()),
-                        ),
-                      )
-                      .toList(),
+            ),
+            Row(
+              children: [
+                const Spacer(),
+                IconButton(
+                  onPressed: () => setState(() => _selected = null),
+                  icon: Icon(Icons.close, color: scheme.onSurface),
                 ),
-              Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Container(
-                    width: 104,
-                    height: 104,
-                    clipBehavior: Clip.antiAlias,
-                    decoration: BoxDecoration(
-                      borderRadius: BorderRadius.circular(18),
-                      gradient: const LinearGradient(
-                        colors: [Color(0xffeb72c9), Color(0xff7655fa)],
+              ],
+            ),
+            if (sameVenue.length > 1)
+              Wrap(
+                spacing: 6,
+                children: sameVenue
+                    .map(
+                      (v) => ChoiceChip(
+                        label: Text('${v['title']}'),
+                        selected: v['id'] == e['id'],
+                        onSelected: (_) =>
+                            setState(() => _selected = v['id'].toString()),
                       ),
-                    ),
-                    child: (e['posterUrl']?.toString().isNotEmpty ?? false)
-                        ? Image.network(
-                            e['posterUrl'].toString(),
-                            fit: BoxFit.cover,
-                            errorBuilder: (_, error, stack) => const Center(
-                              child: Text(
-                                'Poster',
-                                style: TextStyle(color: Colors.white),
-                              ),
-                            ),
-                          )
-                        : const Center(
-                            child: Text(
-                              'Poster',
-                              style: TextStyle(color: Colors.white),
-                            ),
-                          ),
-                  ),
-                  const SizedBox(width: 18),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          '${e['title']}'.toUpperCase(),
-                          style: const TextStyle(
-                            color: Colors.white,
-                            fontWeight: FontWeight.bold,
-                            fontSize: 16,
-                          ),
-                        ),
-                        const SizedBox(height: 8),
-                        Text(_when(e), style: const TextStyle(color: muted)),
-                        Text(
-                          '${e['locationName']}',
-                          style: const TextStyle(color: muted),
-                        ),
-                        const SizedBox(height: 8),
-                        Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 18,
-                            vertical: 4,
-                          ),
-                          decoration: BoxDecoration(
-                            color: const Color(0xff17286c),
-                            border: Border.all(color: const Color(0xff82aaff)),
-                            borderRadius: BorderRadius.circular(20),
-                          ),
-                          child: Text(
-                            e['visibility'] == 'public'
-                                ? 'Public'
-                                : 'University only',
-                            style: const TextStyle(color: muted),
-                          ),
-                        ),
-                      ],
+                    )
+                    .toList(),
+              ),
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Container(
+                  width: 104,
+                  height: 104,
+                  clipBehavior: Clip.antiAlias,
+                  decoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(18),
+                    gradient: const LinearGradient(
+                      colors: [Color(0xffeb72c9), Color(0xff7655fa)],
                     ),
                   ),
-                ],
+                  child: (e['posterUrl']?.toString().isNotEmpty ?? false)
+                      ? Image.network(
+                          e['posterUrl'].toString(),
+                          fit: BoxFit.cover,
+                          errorBuilder: (_, error, stack) => posterLabel,
+                        )
+                      : posterLabel,
+                ),
+                const SizedBox(width: 18),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        '${e['title']}'.toUpperCase(),
+                        style: TextStyle(
+                          color: scheme.onSurface,
+                          fontWeight: FontWeight.bold,
+                          fontSize: 16,
+                        ),
+                      ),
+                      const SizedBox(height: 8),
+                      Text(_when(e), style: TextStyle(color: muted)),
+                      Text(
+                        '${e['locationName']}',
+                        style: TextStyle(color: muted),
+                      ),
+                      const SizedBox(height: 8),
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 18,
+                          vertical: 4,
+                        ),
+                        decoration: BoxDecoration(
+                          color: colors.panelAlt,
+                          border: Border.all(color: colors.accentText),
+                          borderRadius: BorderRadius.circular(20),
+                        ),
+                        child: Text(
+                          e['visibility'] == 'public'
+                              ? 'Public'
+                              : 'University only',
+                          style: TextStyle(color: muted),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 16),
+            Text(
+              'Description',
+              style: TextStyle(
+                color: scheme.onSurface,
+                fontWeight: FontWeight.bold,
               ),
-              const SizedBox(height: 16),
-              const Text(
-                'Description',
-                style: TextStyle(
-                  color: Colors.white,
-                  fontWeight: FontWeight.bold,
+            ),
+            const SizedBox(height: 6),
+            Text(
+              '${e['description']}',
+              maxLines: 3,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(color: muted, height: 1.5),
+            ),
+            const SizedBox(height: 16),
+            SizedBox(
+              width: double.infinity,
+              child: FilledButton(
+                style: FilledButton.styleFrom(
+                  backgroundColor: scheme.primary,
+                  foregroundColor: scheme.onPrimary,
+                  minimumSize: const Size(0, 52),
+                ),
+                onPressed: () => _go(e),
+                child: const Text('Go'),
+              ),
+            ),
+            Center(
+              child: TextButton(
+                onPressed: () => Navigator.push(
+                  context,
+                  MaterialPageRoute(builder: (_) => EventDetails(event: e)),
+                ),
+                child: Text(
+                  'View Event Details',
+                  style: TextStyle(color: muted),
                 ),
               ),
-              const SizedBox(height: 6),
-              Text(
-                '${e['description']}',
-                maxLines: 3,
-                overflow: TextOverflow.ellipsis,
-                style: const TextStyle(color: muted, height: 1.5),
-              ),
-              const SizedBox(height: 16),
-              SizedBox(
-                width: double.infinity,
-                child: FilledButton(
-                  style: FilledButton.styleFrom(
-                    backgroundColor: blue,
-                    foregroundColor: Colors.white,
-                    minimumSize: const Size(0, 52),
-                  ),
-                  onPressed: () => _go(e),
-                  child: const Text('Go'),
-                ),
-              ),
-              Center(
-                child: TextButton(
-                  onPressed: () => Navigator.push(
-                    context,
-                    MaterialPageRoute(builder: (_) => EventDetails(event: e)),
-                  ),
-                  child: const Text(
-                    'View Event Details',
-                    style: TextStyle(color: muted),
-                  ),
-                ),
-              ),
-            ],
-          ),
+            ),
+          ],
         ),
-      );
+      ),
+    );
+  }
 }
