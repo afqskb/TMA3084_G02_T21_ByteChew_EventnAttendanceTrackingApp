@@ -1,3 +1,5 @@
+import '../../services/attendance.dart';
+
 import 'package:material_ui/material_ui.dart';
 import 'package:event_tracking_app/shared/app_themes.dart';
 
@@ -118,7 +120,7 @@ List<Widget> buildHomeEventCards(
                     ),
             ),
             SizedBox(
-              height: 65,
+              height: 88,
               child: Column(
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: [
@@ -140,6 +142,13 @@ List<Widget> buildHomeEventCards(
                   Text(
                     _eventDate(e['date']),
                     style: TextStyle(color: colors.accentText, fontSize: 14),
+                  ),
+                  Text(
+                    '${Attendance.instance.count(e)} / ${e['capacity']} attendees',
+                    style: TextStyle(
+                      color: scheme.onSurfaceVariant,
+                      fontSize: 12,
+                    ),
                   ),
                 ],
               ),

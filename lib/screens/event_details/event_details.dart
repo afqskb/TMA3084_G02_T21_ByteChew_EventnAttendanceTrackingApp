@@ -1,3 +1,5 @@
+import '../../services/attendance.dart';
+
 import 'package:material_ui/material_ui.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -17,10 +19,26 @@ class EventDetails extends StatefulWidget {
 }
 
 class _EventDetailsState extends State<EventDetails> {
+  @override
+  void initState() {
+    super.initState();
+    Attendance.instance.addListener(_refresh);
+  }
+
+  void _refresh() {
+    if (mounted) setState(() {});
+  }
+
+  @override
+  void dispose() {
+    Attendance.instance.removeListener(_refresh);
+    super.dispose();
+  }
+
   Color get muted => Theme.of(context).colorScheme.onSurfaceVariant;
   Color get onSurface => Theme.of(context).colorScheme.onSurface;
   Map<String, dynamic> get e => widget.event;
-  int get count => (e['attendeeCount'] as num?)?.toInt() ?? 0;
+  int get count => Attendance.instance.count(e);
   int get capacity => (e['capacity'] as num?)?.toInt() ?? 0;
   String get title => e['title']?.toString() ?? 'Event';
   String get venue => e['locationName']?.toString() ?? 'Venue to be announced';
@@ -214,6 +232,69 @@ class _EventDetailsState extends State<EventDetails> {
                         chip(Icons.access_time, time),
                       ],
                     ),
+                    const SizedBox(height: 12),
+                    panel(
+                      Column(
+                        children: [
+                          Row(
+                            children: [
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      'Audience',
+                                      style: TextStyle(
+                                        color: muted,
+                                        fontSize: 12,
+                                      ),
+                                    ),
+                                    Text(
+                                      e['visibility'] == 'public'
+                                          ? 'Open to public'
+                                          : 'University only',
+                                      style: TextStyle(color: scheme.onSurface),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      'Attendees',
+                                      style: TextStyle(
+                                        color: muted,
+                                        fontSize: 12,
+                                      ),
+                                    ),
+                                    Text(
+                                      '$count / ${capacity > 0 ? capacity : "—"}',
+                                      style: TextStyle(color: scheme.onSurface),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 12),
+                          ClipRRect(
+                            borderRadius: BorderRadius.circular(10),
+                            child: LinearProgressIndicator(
+                              value: capacity > 0
+                                  ? (count / capacity)
+                                        .clamp(0.0, 1.0)
+                                        .toDouble()
+                                  : 0,
+                              backgroundColor: colors.panelAlt,
+                              color: scheme.primary,
+                              minHeight: 6,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
                     const SizedBox(height: 18),
                     Text(
                       'Description',
@@ -323,74 +404,32 @@ class _EventDetailsState extends State<EventDetails> {
                         ],
                       ),
                     ),
-                    const SizedBox(height: 12),
-                    panel(
-                      Column(
-                        children: [
-                          Row(
-                            children: [
-                              Expanded(
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    Text(
-                                      'Audience',
-                                      style: TextStyle(
-                                        color: muted,
-                                        fontSize: 12,
-                                      ),
-                                    ),
-                                    Text(
-                                      e['visibility'] == 'public'
-                                          ? 'Open to public'
-                                          : 'University only',
-                                      style: TextStyle(
-                                        color: scheme.onSurface,
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              ),
-                              Expanded(
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    Text(
-                                      'Attendees',
-                                      style: TextStyle(
-                                        color: muted,
-                                        fontSize: 12,
-                                      ),
-                                    ),
-                                    Text(
-                                      '$count / ${capacity > 0 ? capacity : "—"}',
-                                      style: TextStyle(
-                                        color: scheme.onSurface,
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              ),
-                            ],
-                          ),
-                          const SizedBox(height: 12),
-                          ClipRRect(
-                            borderRadius: BorderRadius.circular(10),
-                            child: LinearProgressIndicator(
-                              value: capacity > 0
-                                  ? (count / capacity)
-                                        .clamp(0.0, 1.0)
-                                        .toDouble()
-                                  : 0,
-                              backgroundColor: colors.panelAlt,
-                              color: scheme.primary,
-                              minHeight: 6,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
                   ],
+                ),
+              ),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(24, 8, 24, 16),
+                child: SizedBox(
+                  width: double.infinity,
+                  height: 52,
+                  child: FilledButton(
+                    style: FilledButton.styleFrom(
+                      backgroundColor: Attendance.instance.booked(e)
+                          ? Colors.red.shade700
+                          : const Color(0xFF2563EB),
+                      foregroundColor: Colors.white,
+                    ),
+                    onPressed:
+                        Attendance.instance.booked(e) ||
+                            Attendance.instance.canBook(e)
+                        ? () => Attendance.instance.change(context, e)
+                        : null,
+                    child: Text(
+                      Attendance.instance.booked(e)
+                          ? 'Cancel Attendance'
+                          : 'Confirm Attendance',
+                    ),
+                  ),
                 ),
               ),
             ],
