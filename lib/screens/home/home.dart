@@ -1,3 +1,4 @@
+import '../../services/attendance.dart';
 import 'home_sidebar.dart';
 import 'home_event_cards.dart';
 import '../event_details/event_details.dart';
@@ -107,6 +108,7 @@ class _HomeState extends State<Home> {
   @override
   void initState() {
     super.initState();
+    Attendance.instance.addListener(_attendanceChanged);
     _getUserRole()
         .then((role) {
           if (mounted) {
@@ -125,6 +127,10 @@ class _HomeState extends State<Home> {
             });
           }
         });
+  }
+
+  void _attendanceChanged() {
+    if (mounted) setState(() {});
   }
 
   final List<String> _categories = [
@@ -212,6 +218,7 @@ class _HomeState extends State<Home> {
 
   @override
   void dispose() {
+    Attendance.instance.removeListener(_attendanceChanged);
     _searchController.dispose();
     super.dispose();
   }
