@@ -7,6 +7,7 @@ import 'package:event_tracking_app/screens/profile/profile.dart';
 import 'package:event_tracking_app/screens/event_booked/event_booked.dart';
 
 import '../campus_map/campus_map.dart';
+import '../organiser/manage_events/manage_event.dart';
 
 class HomeSidebar extends StatelessWidget {
   const HomeSidebar({
@@ -20,16 +21,7 @@ class HomeSidebar extends StatelessWidget {
   final AuthService auth;
   final BuildContext homeContext;
 
-  bool get _canManageEvents => userRole == 'organizer' || userRole == 'admin';
-  bool get _isAdmin => userRole == 'admin';
-
-  void _showPlaceholder(String feature) {
-    Navigator.pop(homeContext);
-
-    ScaffoldMessenger.of(homeContext).showSnackBar(
-      SnackBar(content: Text('$feature will be implemented later.')),
-    );
-  }
+  bool get _canManageEvents => userRole == 'organizer';
 
   Widget _buildDrawerItem(
     BuildContext context, {
@@ -37,7 +29,7 @@ class HomeSidebar extends StatelessWidget {
     required String title,
     required VoidCallback onTap,
     bool active = false,
-    bool outlined = false,
+    bool outlined = true,
   }) {
     final scheme = Theme.of(context).colorScheme;
     final colors = context.appColors;
@@ -51,7 +43,7 @@ class HomeSidebar extends StatelessWidget {
             borderRadius: BorderRadius.circular(28),
             gradient: active
                 ? LinearGradient(
-                    colors: [colors.accentStart, colors.accentEnd],
+                    colors: [const Color(0xff2454ff), const Color(0xff2454ff)],
                     begin: Alignment.topLeft,
                     end: Alignment.bottomRight,
                   )
@@ -106,9 +98,7 @@ class HomeSidebar extends StatelessWidget {
       backgroundColor: Theme.of(context).scaffoldBackgroundColor,
       surfaceTintColor: Colors.transparent,
       shape: RoundedRectangleBorder(
-        borderRadius: const BorderRadius.horizontal(
-          right: Radius.circular(28),
-        ),
+        borderRadius: const BorderRadius.horizontal(right: Radius.circular(28)),
         side: BorderSide(color: colors.border),
       ),
       clipBehavior: Clip.antiAlias,
@@ -164,7 +154,7 @@ class HomeSidebar extends StatelessWidget {
                             ),
                             const SizedBox(height: 4),
                             Text(
-                              'Campus events, found for you',
+                              '${profileRoleLabel(userRole)} account',
                               style: TextStyle(
                                 color: scheme.onSurfaceVariant,
                                 fontSize: 14,
@@ -226,51 +216,13 @@ class HomeSidebar extends StatelessWidget {
                         title: 'Settings',
                         onTap: () => _openDrawerPage(const UserSettings()),
                       ),
-                      if (_canManageEvents) ...[
-                        Divider(color: colors.border),
-                        Text(
-                          'EVENT MANAGEMENT',
-                          style: TextStyle(
-                            color: scheme.onSurfaceVariant,
-                            fontSize: 12,
-                          ),
-                        ),
-                        _buildDrawerItem(
-                          context,
-                          icon: Icons.add_circle_outline,
-                          title: 'Create Event',
-                          onTap: () => _showPlaceholder('Create Event'),
-                        ),
+                      if (_canManageEvents)
                         _buildDrawerItem(
                           context,
                           icon: Icons.event_note_outlined,
-                          title: 'Manage My Events',
-                          onTap: () => _showPlaceholder('Manage My Events'),
+                          title: 'Event Management',
+                          onTap: () => _openDrawerPage(const ManageEvent()),
                         ),
-                      ],
-                      if (_isAdmin) ...[
-                        Divider(color: colors.border),
-                        Text(
-                          'ADMINISTRATION',
-                          style: TextStyle(
-                            color: scheme.onSurfaceVariant,
-                            fontSize: 12,
-                          ),
-                        ),
-                        _buildDrawerItem(
-                          context,
-                          icon: Icons.fact_check_outlined,
-                          title: 'Review Event Submissions',
-                          onTap: () =>
-                              _showPlaceholder('Review Event Submissions'),
-                        ),
-                        _buildDrawerItem(
-                          context,
-                          icon: Icons.admin_panel_settings_outlined,
-                          title: 'User Management',
-                          onTap: () => _showPlaceholder('User Management'),
-                        ),
-                      ],
                     ],
                   ),
                 ),
@@ -342,7 +294,7 @@ class HomeSidebar extends StatelessWidget {
                                           ),
                                         ),
                                         Text(
-                                          'View profile',
+                                          profileRoleLabel(userRole),
                                           style: TextStyle(
                                             color: scheme.onSurfaceVariant,
                                             fontSize: 13,
