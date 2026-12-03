@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:event_tracking_app/services/auth.dart';
 import 'package:firebase_auth/firebase_auth.dart';
+import 'dart:async';
 import 'package:event_tracking_app/screens/authenticate/reset_password_dialog.dart';
 
 class SignIn extends StatefulWidget {
@@ -71,33 +72,37 @@ class _SignInState extends State<SignIn> {
   }
 
   Future<void> _runExternalSignIn(
-    Future<dynamic> Function() signInMethod,
-  ) async {
-    setState(() {
-      _loading = true;
-      _error = '';
-    });
+  Future<dynamic> Function() signInMethod,
+) async {
+  setState(() {
+    _loading = true;
+    _error = '';
+  });
 
-    try {
-      final result = await signInMethod();
+  try {
+    final result = await signInMethod().timeout(const Duration(seconds: 60));
 
-      if (result == null && mounted) {
-        setState(() {
-          _error = 'Sign-in was unsuccessful. Please try again.';
-        });
-      }
-    } catch (e) {
-      if (mounted) {
-        setState(() {
-          _error = 'Sign-in failed. Please try again.';
-        });
-      }
-    } finally {
-      if (mounted) {
-        setState(() => _loading = false);
-      }
+    if (result == null && mounted) {
+      setState(() {
+        _error = 'Sign-in was cancelled or unsuccessful.';
+      });
+    }
+  } on TimeoutException {
+    debugPrint('External sign-in timed out');
+    if (mounted) {
+      setState(() => _error = 'Sign-in timed out. Please try again.');
+    }
+  } catch (e, st) {
+    debugPrint('External sign-in error: $e\n$st');
+    if (mounted) {
+      setState(() => _error = 'Sign-in failed. Please try again.');
+    }
+  } finally {
+    if (mounted) {
+      setState(() => _loading = false);
     }
   }
+}
 
   Future<void> _forgotPassword() async {
   final email = await showDialog<String>(

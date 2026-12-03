@@ -4,6 +4,7 @@ import 'package:firebase_auth/firebase_auth.dart';
 // import 'package:firebase_storage/firebase_storage.dart';
 // import 'package:image_picker/image_picker.dart';
 import 'package:event_tracking_app/shared/app_themes.dart';
+// import 'package:event_tracking_app/services/auth.dart';
 
 class Profile extends StatefulWidget {
   const Profile({super.key});
@@ -336,62 +337,116 @@ void initState() {
                           ),
                         ),
                         const SizedBox(height: 28),
-                        Container(
-                          padding: const EdgeInsets.all(16),
-                          decoration: BoxDecoration(
-                            color: colors.panel,
-                            borderRadius: BorderRadius.circular(20),
-                            border: Border.all(color: colors.border),
-                          ),
-                          child: Row(
-                            children: [
-                              Container(
-                                width: 44,
-                                height: 44,
-                                decoration: BoxDecoration(
-                                  shape: BoxShape.circle,
-                                  color: colors.panelAlt,
-                                ),
-                                child: Icon(
-                                  _roleIcon(role),
-                                  color: colors.accentText,
+
+                            // ── Role card ──
+                            Container(
+                              padding: const EdgeInsets.all(16),
+                              decoration: BoxDecoration(
+                                color: colors.panel,
+                                borderRadius: BorderRadius.circular(20),
+                                border: Border.all(color: colors.border),
+                              ),
+                              child: Row(
+                                children: [
+                                  Container(
+                                    width: 44,
+                                    height: 44,
+                                    decoration: BoxDecoration(
+                                      shape: BoxShape.circle,
+                                      color: colors.panelAlt,
+                                    ),
+                                    child: Icon(
+                                      _roleIcon(role),
+                                      color: colors.accentText,
+                                    ),
+                                  ),
+                                  const SizedBox(width: 14),
+                                  Expanded(
+                                    child: Column(
+                                      crossAxisAlignment: CrossAxisAlignment.start,
+                                      children: [
+                                        Text(
+                                          'Role',
+                                          style: TextStyle(
+                                            color: scheme.onSurfaceVariant,
+                                            fontSize: 12,
+                                          ),
+                                        ),
+                                        const SizedBox(height: 2),
+                                        Text(
+                                          _roleLabel(role),
+                                          style: TextStyle(
+                                            color: scheme.onSurface,
+                                            fontSize: 17,
+                                            fontWeight: FontWeight.w500,
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+
+                            const SizedBox(height: 12),
+
+                            // ── Log out ──
+                            Material(
+                              color: colors.panel,
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(20),
+                                side: BorderSide(color: colors.border),
+                              ),
+                              clipBehavior: Clip.antiAlias,
+                              child: InkWell(
+                                onTap: () async {
+                                  await FirebaseAuth.instance.signOut();
+                                  if (!context.mounted) return;
+                                  Navigator.of(context).popUntil((route) => route.isFirst);
+                                },
+                                child: Padding(
+                                  padding: const EdgeInsets.all(16),
+                                  child: Row(
+                                    children: [
+                                      Container(
+                                        width: 44,
+                                        height: 44,
+                                        decoration: BoxDecoration(
+                                          shape: BoxShape.circle,
+                                          color: colors.panelAlt,
+                                        ),
+                                        child: Icon(Icons.logout, color: scheme.error),
+                                      ),
+                                      const SizedBox(width: 14),
+                                      Expanded(
+                                        child: Text(
+                                          'Log out',
+                                          style: TextStyle(
+                                            color: scheme.error,
+                                            fontSize: 16,
+                                            fontWeight: FontWeight.w500,
+                                          ),
+                                        ),
+                                      ),
+                                      Icon(
+                                        Icons.chevron_right,
+                                        color: scheme.onSurfaceVariant,
+                                      ),
+                                    ],
+                                  ),
                                 ),
                               ),
-                              const SizedBox(width: 14),
-                              Expanded(
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    Text(
-                                      'Role',
-                                      style: TextStyle(
-                                        color: scheme.onSurfaceVariant,
-                                        fontSize: 12,
-                                      ),
-                                    ),
-                                    const SizedBox(height: 2),
-                                    Text(
-                                      _roleLabel(role),
-                                      style: TextStyle(
-                                        color: scheme.onSurface,
-                                        fontSize: 17,
-                                        fontWeight: FontWeight.w500,
-                                      ),
-                                    ),
-                                  ],
-                                ),
+                            ),
+
+                            if (failed) ...[
+                              const SizedBox(height: 12),
+                              Text(
+                                'Could not load your role. Please try again later.',
+                                textAlign: TextAlign.center,
+                                style: TextStyle(color: scheme.error),
                               ),
                             ],
-                          ),
-                        ),
-                        if (failed) ...[
-                          const SizedBox(height: 12),
-                          Text(
-                            'Could not load your role. Please try again later.',
-                            textAlign: TextAlign.center,
-                            style: TextStyle(color: scheme.error),
-                          ),
-                        ],
+                                                    
                       ],
                     );
                   },
