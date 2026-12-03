@@ -1,35 +1,24 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
-// import 'package:firebase_storage/firebase_storage.dart';
-// import 'package:image_picker/image_picker.dart';
 import 'package:event_tracking_app/shared/app_themes.dart';
-// import 'package:event_tracking_app/services/auth.dart';
+
+import '../admin/admin_dashboard.dart';
+import 'unimas_programmes.dart';
+
+const _blue = Color(0xff2454ff);
 
 class Profile extends StatefulWidget {
   const Profile({super.key});
-
   @override
   State<Profile> createState() => _ProfileState();
 }
 
 class _ProfileState extends State<Profile> {
-  final User? _user = FirebaseAuth.instance.currentUser;
-  late Future<Map<String, dynamic>> _profile;
+  final _user = FirebaseAuth.instance.currentUser;
+  late Future<Map<String, dynamic>> _profile = _load();
 
-// bool _uploadingPhoto = false;
-
-// final ImagePicker _picker = ImagePicker();
-
-@override
-void initState() {
-  super.initState();
-  _profile = _loadProfile();
-}
-
-  /// Reads the Firestore profile document. The role is assigned during
-  /// registration and is read-only here.
-  Future<Map<String, dynamic>> _loadProfile() async {
+  Future<Map<String, dynamic>> _load() async {
     final user = _user;
     if (user == null) return {};
     final doc = await FirebaseFirestore.instance
@@ -39,178 +28,253 @@ void initState() {
     return doc.data() ?? {};
   }
 
-
-// Future<void> _changeProfilePhoto() async {
-//   final user = FirebaseAuth.instance.currentUser;
-
-//   if (user == null) return;
-
-//   try {
-//     // 1. Allow the user to select an image.
-//     final XFile? image = await _picker.pickImage(
-//       source: ImageSource.gallery,
-//       imageQuality: 85,
-//       maxWidth: 1024,
-//       maxHeight: 1024,
-//     );
-
-//     // User cancelled image selection.
-//     if (image == null || !mounted) return;
-
-//     setState(() {
-//       _uploadingPhoto = true;
-//     });
-
-//     // 2. Get the image bytes.
-//     final bytes = await image.readAsBytes();
-
-//     // 3. Create a unique Storage location for this user.
-//     final fileName =
-//         'profile_${DateTime.now().millisecondsSinceEpoch}.jpg';
-
-//     final storageRef = FirebaseStorage.instance
-//         .ref()
-//         .child('profile_photos')
-//         .child(user.uid)
-//         .child(fileName);
-
-//     // 4. Upload the image to Firebase Storage.
-//     await storageRef.putData(
-//       bytes,
-//       SettableMetadata(
-//         contentType: 'image/jpeg',
-//       ),
-//     );
-
-//     // 5. Retrieve the download URL.
-//     final downloadUrl = await storageRef.getDownloadURL();
-
-//     // 6. Update Firebase Authentication photo URL.
-//     await user.updatePhotoURL(downloadUrl);
-
-//     // 7. Update the user's Firestore document.
-//     await FirebaseFirestore.instance
-//         .collection('byteChew')
-//         .doc(user.uid)
-//         .set({
-//       'photoURL': downloadUrl,
-//     }, SetOptions(merge: true));
-
-//     // 8. Refresh the profile.
-//     await user.reload();
-
-//     if (!mounted) return;
-
-//     setState(() {
-//       _profile = _loadProfile();
-//       _uploadingPhoto = false;
-//     });
-
-//     ScaffoldMessenger.of(context).showSnackBar(
-//       const SnackBar(
-//         content: Text('Profile photo updated successfully!'),
-//       ),
-//     );
-//   } catch (e) {
-//     if (!mounted) return;
-
-//     setState(() {
-//       _uploadingPhoto = false;
-//     });
-
-//     ScaffoldMessenger.of(context).showSnackBar(
-//       SnackBar(
-//         content: Text('Failed to update profile photo: $e'),
-//       ),
-//     );
-//   }
-// }
-
-
-  String _displayName(Map<String, dynamic> data) {
-    final user = _user;
-    final fromAuth = user?.displayName?.trim();
-    if (fromAuth != null && fromAuth.isNotEmpty) return fromAuth;
-    final fromDb = (data['name'] ?? data['fullName'])?.toString().trim();
-    if (fromDb != null && fromDb.isNotEmpty) return fromDb;
-    return user?.email?.split('@').first ?? 'Guest';
-  }
-
-  String _initials(String name) {
-    final parts = name.trim().split(RegExp(r'\s+'));
-    if (parts.isEmpty || parts.first.isEmpty) return '?';
-    final first = parts.first[0];
-    final second = parts.length > 1 ? parts.last[0] : '';
-    return (first + second).toUpperCase();
-  }
-
-  String _roleLabel(String role) => switch (role) {
-    'admin' => 'Admin',
-    'organizer' => 'Event Organizer',
-    'staff' => 'Staff',
-    'student' => 'Student',
-    _ => 'Guest',
-  };
-
-  IconData _roleIcon(String role) => switch (role) {
-    'admin' => Icons.admin_panel_settings_outlined,
-    'organizer' => Icons.event_note_outlined,
-    'staff' => Icons.badge_outlined,
-    'student' => Icons.school_outlined,
-    _ => Icons.person_outline,
-  };
-
-  Widget _avatar(String name, double size, String? photoUrl) {
-    final scheme = Theme.of(context).colorScheme;
-    final colors = context.appColors;
-    // final photo = _user?.photoURL;
-    final photo = photoUrl;
-
-    final fallback = Container(
-      color: colors.panelAlt,
-      alignment: Alignment.center,
-      child: Text(
-        _initials(name),
-        style: TextStyle(
-          color: scheme.onSurface,
-          fontSize: size * .36,
-          fontWeight: FontWeight.w500,
+  @override
+  Widget build(BuildContext context) => FutureBuilder<Map<String, dynamic>>(
+    future: _profile,
+    builder: (context, snapshot) {
+      if (snapshot.connectionState != ConnectionState.done) {
+        return const Scaffold(body: Center(child: CircularProgressIndicator()));
+      }
+      if (snapshot.hasError) {
+        return Scaffold(
+          appBar: AppBar(title: const Text('Profile')),
+          body: Center(
+            child: TextButton(
+              onPressed: () => setState(() => _profile = _load()),
+              child: const Text('Could not load profile. Retry'),
+            ),
+          ),
+        );
+      }
+      final data = snapshot.data ?? {};
+      final role = data['role']?.toString() ?? 'guest';
+      final university = ['student', 'organizer', 'staff'].contains(role);
+      final admin = role == 'admin';
+      final name =
+          (data[university || admin ? 'fullName' : 'username'] ??
+                  data['name'] ??
+                  _user?.displayName ??
+                  _user?.email?.split('@').first ??
+                  'Guest')
+              .toString();
+      final fields = <String, String>{
+        if (!admin) (university ? 'Full name' : 'Username'): name,
+        if (university) 'Matric number': _value(data['matricNumber']),
+        if (university) 'Faculty': _value(data['faculty']),
+        if (university) 'Programme': _value(data['programme']),
+        if (university) 'Email': _value(data['email'] ?? _user?.email),
+        'Phone number': _value(data['phoneNumber'] ?? _user?.phoneNumber),
+        if (admin) 'Email': _value(data['email'] ?? _user?.email),
+        if (admin) 'Address': _value(data['address']),
+      };
+      final interests = _interests(data);
+      final colors = context.appColors;
+      return _ProfileFrame(
+        title: 'Profile',
+        action: TextButton(
+          onPressed: _user == null
+              ? null
+              : () async {
+                  final saved = await Navigator.push<bool>(
+                    context,
+                    MaterialPageRoute(
+                      builder: (_) => _EditProfile(
+                        data: data,
+                        user: _user,
+                        university: university,
+                        admin: admin,
+                        name: name,
+                      ),
+                    ),
+                  );
+                  if (mounted && saved == true) {
+                    setState(() => _profile = _load());
+                  }
+                },
+          child: const Text('Edit'),
         ),
-      ),
-    );
-
-    return Container(
-      width: size,
-      height: size,
-      padding: const EdgeInsets.all(3),
-      decoration: BoxDecoration(
-        shape: BoxShape.circle,
-        gradient: LinearGradient(
-          colors: [colors.accentStart, colors.accentEnd],
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-        ),
-      ),
-      child: ClipOval(
-        child: (photo == null || photo.isEmpty)
-            ? fallback
-            : Image.network(
-                photo,
-                fit: BoxFit.cover,
-                errorBuilder: (_, _, _) => fallback,
+        child: ListView(
+          padding: const EdgeInsets.fromLTRB(24, 20, 24, 32),
+          children: [
+            Center(
+              child: _avatar(
+                context,
+                data['photoURL']?.toString() ?? _user?.photoURL,
+                112,
               ),
+            ),
+            const SizedBox(height: 10),
+            Text(
+              name,
+              textAlign: TextAlign.center,
+              style: const TextStyle(fontSize: 22, fontWeight: FontWeight.bold),
+            ),
+            const SizedBox(height: 8),
+            Center(
+              child: Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 12,
+                  vertical: 4,
+                ),
+                decoration: BoxDecoration(
+                  color: colors.panelAlt,
+                  border: Border.all(color: _blue),
+                  borderRadius: BorderRadius.circular(20),
+                ),
+                child: Text(profileRoleLabel(role)),
+              ),
+            ),
+            const SizedBox(height: 20),
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 4),
+              decoration: BoxDecoration(
+                color: colors.panel,
+                border: Border.all(color: colors.border),
+                borderRadius: BorderRadius.circular(24),
+              ),
+              child: Column(
+                children: [
+                  for (final entry in fields.entries) ...[
+                    if (entry.key != fields.keys.first)
+                      Divider(height: 1, color: colors.border),
+                    Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 12),
+                      child: Row(
+                        children: [
+                          Expanded(child: Text(entry.key)),
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: Text(entry.value, textAlign: TextAlign.end),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+            if (admin) ...[
+              const SizedBox(height: 20),
+              _primaryButton(
+                'Admin Dashboard',
+                () => Navigator.push(
+                  context,
+                  MaterialPageRoute(builder: (_) => const AdminDashboard()),
+                ),
+                icon: Icons.dashboard_outlined,
+              ),
+            ],
+            const SizedBox(height: 28),
+            const Text(
+              'Interests',
+              style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+            ),
+            const SizedBox(height: 12),
+            if (interests.isEmpty) const Text('No saved interests yet.'),
+            Wrap(
+              spacing: 10,
+              runSpacing: 8,
+              children: [
+                for (final interest in interests)
+                  Chip(
+                    label: Text(
+                      interest,
+                      style: const TextStyle(color: Colors.white),
+                    ),
+                    backgroundColor: _blue,
+                    side: BorderSide.none,
+                    shape: const StadiumBorder(),
+                  ),
+              ],
+            ),
+            const SizedBox(height: 24),
+            OutlinedButton.icon(
+              onPressed: () async {
+                await FirebaseAuth.instance.signOut();
+                if (context.mounted) {
+                  Navigator.of(context).popUntil((route) => route.isFirst);
+                }
+              },
+              icon: const Icon(Icons.logout),
+              label: const Text('Log out'),
+            ),
+          ],
+        ),
+      );
+    },
+  );
+}
+
+String profileRoleLabel(String role) => switch (role) {
+  'admin' => 'System Admin',
+  'organizer' => 'Organiser',
+  'student' => 'University Student',
+  'staff' => 'Staff',
+  'public' => 'Public User',
+  _ => 'Guest',
+};
+String _value(dynamic value) => value == null || value.toString().trim().isEmpty
+    ? 'Not set'
+    : value.toString();
+List<String> _interests(Map<String, dynamic> data) =>
+    (data['interests'] is Iterable)
+    ? (data['interests'] as Iterable).map((item) => item.toString()).toList()
+    : [];
+
+Widget _avatar(BuildContext context, String? photo, double size) =>
+    CircleAvatar(
+      radius: size / 2,
+      backgroundColor: _blue,
+      child: CircleAvatar(
+        radius: size / 2 - 2,
+        backgroundColor: context.appColors.panelAlt,
+        foregroundImage: photo != null && photo.isNotEmpty
+            ? NetworkImage(photo)
+            : null,
+        onForegroundImageError: photo != null && photo.isNotEmpty
+            ? (_, _) {}
+            : null,
+        child: Icon(Icons.person_outline, size: size * .65),
       ),
     );
-  }
 
+Widget _primaryButton(
+  String title,
+  VoidCallback? onPressed, {
+  IconData? icon,
+}) => FilledButton(
+  onPressed: onPressed,
+  style: FilledButton.styleFrom(
+    backgroundColor: _blue,
+    foregroundColor: Colors.white,
+    minimumSize: const Size.fromHeight(56),
+    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
+  ),
+  child: Row(
+    mainAxisAlignment: MainAxisAlignment.center,
+    children: [
+      if (icon != null) ...[Icon(icon), const SizedBox(width: 12)],
+      Text(
+        title,
+        style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
+      ),
+      if (icon != null) ...[const Spacer(), const Icon(Icons.chevron_right)],
+    ],
+  ),
+);
+
+class _ProfileFrame extends StatelessWidget {
+  const _ProfileFrame({
+    required this.title,
+    required this.child,
+    required this.action,
+  });
+  final String title;
+  final Widget child, action;
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final scheme = theme.colorScheme;
     final colors = context.appColors;
-
     return Scaffold(
-      backgroundColor: theme.scaffoldBackgroundColor,
       body: Container(
         decoration: BoxDecoration(
           gradient: LinearGradient(
@@ -229,9 +293,8 @@ void initState() {
                   alignment: Alignment.center,
                   children: [
                     Text(
-                      'Profile',
-                      style: TextStyle(
-                        color: scheme.onSurface,
+                      title,
+                      style: const TextStyle(
                         fontSize: 24,
                         fontWeight: FontWeight.w500,
                       ),
@@ -239,223 +302,298 @@ void initState() {
                     Align(
                       alignment: Alignment.centerLeft,
                       child: IconButton(
-                        tooltip: 'Back',
                         onPressed: () => Navigator.pop(context),
-                        icon: Icon(
-                          Icons.arrow_back,
-                          color: scheme.onSurface,
-                          size: 30,
-                        ),
+                        icon: const Icon(Icons.arrow_back),
+                      ),
+                    ),
+                    Align(
+                      alignment: Alignment.centerRight,
+                      child: Padding(
+                        padding: const EdgeInsets.only(right: 12),
+                        child: action,
                       ),
                     ),
                   ],
                 ),
               ),
-              Expanded(
-                child: FutureBuilder<Map<String, dynamic>>(
-                  future: _profile,
-                  builder: (context, snapshot) {
-                    if (snapshot.connectionState != ConnectionState.done) {
-                      return const Center(child: CircularProgressIndicator());
-                    }
-                    final data = snapshot.data ?? {};
-                    final failed = snapshot.hasError;
-                    final role = failed
-                        ? 'guest'
-                        : (data['role'] as String? ?? 'guest');
-                    final name = _displayName(data);
-
-                    return ListView(
-                      padding: const EdgeInsets.fromLTRB(24, 24, 24, 24),
-                      children: [
-                        Center(
-                          child: Stack(
-                            clipBehavior: Clip.none,
-                            children: [
-                              _avatar(
-                                name,
-                                128,
-                                data['photoURL']?.toString() ?? _user?.photoURL,
-                              ),
-
-                              Positioned(
-                                right: 0,
-                                bottom: 0,
-                                child: Material(
-                                  color: colors.accentStart,
-                                  shape: const CircleBorder(),
-                                  child: IconButton(
-                                    tooltip: 'Edit profile photo',
-                                    onPressed: () {
-                                        ScaffoldMessenger.of(context).showSnackBar(
-                                          const SnackBar(
-                                            content: Text(
-                                              'Profile photo editing is not yet implemented '
-                                              'due to Firebase Storage billing restrictions.',
-                                            ),
-                                            duration: Duration(seconds: 3),
-                                          ),
-                                        );
-                                      },
-                                    icon: const Icon(
-                                      Icons.camera_alt_outlined,
-                                      color: Colors.white,
-                                      size: 20,
-                                    ),
-                                  ),
-                                ),
-                              ),
-
-                              // if (_uploadingPhoto)
-                              //   Positioned.fill(
-                              //     child: Container(
-                              //       decoration: const BoxDecoration(
-                              //         color: Colors.black45,
-                              //         shape: BoxShape.circle,
-                              //       ),
-                              //       child: const Center(
-                              //         child: CircularProgressIndicator(
-                              //           color: Colors.white,
-                              //         ),
-                              //       ),
-                              //     ),
-                              //   ),
-                            ],
-                          ),
-                        ),
-
-                        const SizedBox(height: 20),
-                        Text(
-                          name,
-                          textAlign: TextAlign.center,
-                          maxLines: 2,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            color: scheme.onSurface,
-                            fontSize: 24,
-                            fontWeight: FontWeight.w500,
-                          ),
-                        ),
-                        const SizedBox(height: 28),
-
-                            // ── Role card ──
-                            Container(
-                              padding: const EdgeInsets.all(16),
-                              decoration: BoxDecoration(
-                                color: colors.panel,
-                                borderRadius: BorderRadius.circular(20),
-                                border: Border.all(color: colors.border),
-                              ),
-                              child: Row(
-                                children: [
-                                  Container(
-                                    width: 44,
-                                    height: 44,
-                                    decoration: BoxDecoration(
-                                      shape: BoxShape.circle,
-                                      color: colors.panelAlt,
-                                    ),
-                                    child: Icon(
-                                      _roleIcon(role),
-                                      color: colors.accentText,
-                                    ),
-                                  ),
-                                  const SizedBox(width: 14),
-                                  Expanded(
-                                    child: Column(
-                                      crossAxisAlignment: CrossAxisAlignment.start,
-                                      children: [
-                                        Text(
-                                          'Role',
-                                          style: TextStyle(
-                                            color: scheme.onSurfaceVariant,
-                                            fontSize: 12,
-                                          ),
-                                        ),
-                                        const SizedBox(height: 2),
-                                        Text(
-                                          _roleLabel(role),
-                                          style: TextStyle(
-                                            color: scheme.onSurface,
-                                            fontSize: 17,
-                                            fontWeight: FontWeight.w500,
-                                          ),
-                                        ),
-                                      ],
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-
-                            const SizedBox(height: 12),
-
-                            // ── Log out ──
-                            Material(
-                              color: colors.panel,
-                              shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(20),
-                                side: BorderSide(color: colors.border),
-                              ),
-                              clipBehavior: Clip.antiAlias,
-                              child: InkWell(
-                                onTap: () async {
-                                  await FirebaseAuth.instance.signOut();
-                                  if (!context.mounted) return;
-                                  Navigator.of(context).popUntil((route) => route.isFirst);
-                                },
-                                child: Padding(
-                                  padding: const EdgeInsets.all(16),
-                                  child: Row(
-                                    children: [
-                                      Container(
-                                        width: 44,
-                                        height: 44,
-                                        decoration: BoxDecoration(
-                                          shape: BoxShape.circle,
-                                          color: colors.panelAlt,
-                                        ),
-                                        child: Icon(Icons.logout, color: scheme.error),
-                                      ),
-                                      const SizedBox(width: 14),
-                                      Expanded(
-                                        child: Text(
-                                          'Log out',
-                                          style: TextStyle(
-                                            color: scheme.error,
-                                            fontSize: 16,
-                                            fontWeight: FontWeight.w500,
-                                          ),
-                                        ),
-                                      ),
-                                      Icon(
-                                        Icons.chevron_right,
-                                        color: scheme.onSurfaceVariant,
-                                      ),
-                                    ],
-                                  ),
-                                ),
-                              ),
-                            ),
-
-                            if (failed) ...[
-                              const SizedBox(height: 12),
-                              Text(
-                                'Could not load your role. Please try again later.',
-                                textAlign: TextAlign.center,
-                                style: TextStyle(color: scheme.error),
-                              ),
-                            ],
-                                                    
-                      ],
-                    );
-                  },
-                ),
-              ),
+              Expanded(child: child),
             ],
           ),
         ),
       ),
     );
   }
+}
+
+class _EditProfile extends StatefulWidget {
+  const _EditProfile({
+    required this.data,
+    required this.user,
+    required this.university,
+    required this.admin,
+    required this.name,
+  });
+  final Map<String, dynamic> data;
+  final User user;
+  final bool university, admin;
+  final String name;
+  @override
+  State<_EditProfile> createState() => _EditProfileState();
+}
+
+class _EditProfileState extends State<_EditProfile> {
+  late final Map<String, TextEditingController> _fields = {
+    if (!widget.admin)
+      (widget.university ? 'fullName' : 'username'): TextEditingController(
+        text: widget.name,
+      ),
+    if (widget.university)
+      'faculty': TextEditingController(
+        text: widget.data['faculty']?.toString(),
+      ),
+    if (widget.university)
+      'programme': TextEditingController(
+        text: widget.data['programme']?.toString(),
+      ),
+    'phoneNumber': TextEditingController(
+      text: (widget.data['phoneNumber'] ?? widget.user.phoneNumber)?.toString(),
+    ),
+    if (widget.admin)
+      'address': TextEditingController(
+        text: widget.data['address']?.toString(),
+      ),
+  };
+  late final Set<String> _selected = _interests(widget.data).toSet();
+  bool _saving = false;
+  static const _labels = {
+    'fullName': 'Full name',
+    'username': 'Username',
+    'faculty': 'Faculty',
+    'programme': 'Programme',
+    'phoneNumber': 'Phone number',
+    'address': 'Address',
+  };
+  @override
+  void dispose() {
+    for (final controller in _fields.values) {
+      controller.dispose();
+    }
+    super.dispose();
+  }
+
+  Future<void> _save() async {
+    if (_saving) return;
+    final name = _fields['fullName'] ?? _fields['username'];
+    if (name != null && name.text.trim().isEmpty) {
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(const SnackBar(content: Text('Please enter your name.')));
+      return;
+    }
+    if (widget.university &&
+        _fields['faculty']!.text.trim().isNotEmpty &&
+        _fields['programme']!.text.trim().isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Please select your programme.')),
+      );
+      return;
+    }
+    setState(() => _saving = true);
+    try {
+      await FirebaseFirestore.instance
+          .collection('byteChew')
+          .doc(widget.user.uid)
+          .set({
+            for (final entry in _fields.entries)
+              entry.key: entry.value.text.trim(),
+            if (name != null) 'name': name.text.trim(),
+            'interests': _selected.toList(),
+            'updatedAt': FieldValue.serverTimestamp(),
+          }, SetOptions(merge: true));
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Profile saved successfully.')),
+        );
+        Navigator.pop(context, true);
+      }
+    } on FirebaseException catch (error) {
+      debugPrint('Profile save failed: ${error.code}: ${error.message}');
+      if (!mounted) return;
+      setState(() => _saving = false);
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Could not save profile: ${error.code}')),
+      );
+    } catch (error) {
+      debugPrint('Profile save failed: $error');
+      if (!mounted) return;
+      setState(() => _saving = false);
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Could not save profile. Please try again.'),
+        ),
+      );
+    }
+  }
+
+  Widget _field(String key) => Padding(
+    padding: const EdgeInsets.only(bottom: 12),
+    child: TextField(
+      controller: _fields[key],
+      enabled: !_saving,
+      keyboardType: key == 'phoneNumber'
+          ? TextInputType.phone
+          : TextInputType.text,
+      decoration: InputDecoration(
+        labelText: _labels[key],
+        filled: true,
+        fillColor: context.appColors.panel,
+        border: OutlineInputBorder(borderRadius: BorderRadius.circular(16)),
+      ),
+    ),
+  );
+  List<String> get _faculties => {
+    ...unimasProgrammes.keys,
+    if (_fields['faculty']!.text.trim().isNotEmpty) _fields['faculty']!.text,
+  }.toList();
+
+  List<String> get _programmes => {
+    ...?unimasProgrammes[_fields['faculty']!.text],
+    if (_fields['programme']!.text.trim().isNotEmpty)
+      _fields['programme']!.text,
+  }.toList();
+
+  Widget _academicDropdown(String key, List<String> options) {
+    final current = _fields[key]!.text;
+    final enabled =
+        !_saving &&
+        (key == 'faculty' || _fields['faculty']!.text.trim().isNotEmpty);
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 12),
+      child: InputDecorator(
+        decoration: InputDecoration(
+          labelText: _labels[key],
+          filled: true,
+          fillColor: context.appColors.panel,
+          border: OutlineInputBorder(borderRadius: BorderRadius.circular(16)),
+        ),
+        child: DropdownButtonHideUnderline(
+          child: DropdownButton<String>(
+            isExpanded: true,
+            dropdownColor: context.appColors.panel,
+            value: options.contains(current) ? current : null,
+            hint: Text(
+              key == 'faculty' ? 'Select faculty' : 'Select programme',
+            ),
+            items: [
+              for (final option in options)
+                DropdownMenuItem<String>(
+                  value: option,
+                  child: Text(
+                    option,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ),
+            ],
+            onChanged: !enabled
+                ? null
+                : (value) {
+                    if (value == null || value == current) return;
+                    setState(() {
+                      _fields[key]!.text = value;
+                      if (key == 'faculty') _fields['programme']!.clear();
+                    });
+                  },
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _locked(String label, dynamic value) => Padding(
+    padding: const EdgeInsets.only(bottom: 12),
+    child: InputDecorator(
+      decoration: InputDecoration(
+        labelText: label,
+        suffixIcon: const Icon(Icons.lock_outline),
+        border: OutlineInputBorder(borderRadius: BorderRadius.circular(16)),
+      ),
+      child: Text(_value(value)),
+    ),
+  );
+  @override
+  Widget build(BuildContext context) => _ProfileFrame(
+    title: 'Edit Profile',
+    action: const SizedBox.shrink(),
+    child: ListView(
+      padding: const EdgeInsets.fromLTRB(24, 12, 24, 32),
+      children: [
+        Center(
+          child: _avatar(
+            context,
+            widget.data['photoURL']?.toString() ?? widget.user.photoURL,
+            94,
+          ),
+        ),
+        const SizedBox(height: 24),
+        if (!widget.admin) _field(widget.university ? 'fullName' : 'username'),
+        if (widget.university) ...[
+          _locked('Matric number', widget.data['matricNumber']),
+          _academicDropdown('faculty', _faculties),
+          _academicDropdown('programme', _programmes),
+        ],
+        if (widget.university || widget.admin)
+          _locked('Email', widget.data['email'] ?? widget.user.email),
+        _field('phoneNumber'),
+        if (widget.admin) _field('address'),
+        const SizedBox(height: 12),
+        const Text(
+          'Interests',
+          style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+        ),
+        const Text('Choose what you like.'),
+        const SizedBox(height: 12),
+        Wrap(
+          spacing: 10,
+          runSpacing: 8,
+          children: [
+            for (final interest in {
+              'Musical',
+              'Book',
+              'Sport',
+              'Talk',
+              'Cultural',
+              'Career',
+              'Workshop',
+              'Volunteer',
+              ..._selected,
+            })
+              FilterChip(
+                label: Text(
+                  interest,
+                  style: TextStyle(
+                    color: _selected.contains(interest) ? Colors.white : null,
+                  ),
+                ),
+                selected: _selected.contains(interest),
+                selectedColor: _blue,
+                checkmarkColor: Colors.white,
+                shape: const StadiumBorder(),
+                onSelected: _saving
+                    ? null
+                    : (selected) => setState(() {
+                        if (selected) {
+                          _selected.add(interest);
+                        } else {
+                          _selected.remove(interest);
+                        }
+                      }),
+              ),
+          ],
+        ),
+        const SizedBox(height: 32),
+        _primaryButton(_saving ? 'Saving...' : 'Save', _saving ? null : _save),
+      ],
+    ),
+  );
 }
