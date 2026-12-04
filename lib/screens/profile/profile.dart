@@ -2,7 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:event_tracking_app/shared/app_themes.dart';
-
+import 'package:event_tracking_app/screens/profile/profile_edit_photo.dart';
 import '../admin/admin_dashboard.dart';
 import 'unimas_programmes.dart';
 
@@ -59,12 +59,12 @@ class _ProfileState extends State<Profile> {
               .toString();
       final fields = <String, String>{
         if (!admin) (university ? 'Full name' : 'Username'): name,
-        if (university) 'Matric number': _value(data['matricNumber']),
+        if (university) 'Matric number': _value(_matricOf(data, _user)),
         if (university) 'Faculty': _value(data['faculty']),
         if (university) 'Programme': _value(data['programme']),
-        if (university) 'Email': _value(data['email'] ?? _user?.email),
+        if (university) 'Email': _value(_emailOf(data, _user)),
         'Phone number': _value(data['phoneNumber'] ?? _user?.phoneNumber),
-        if (admin) 'Email': _value(data['email'] ?? _user?.email),
+        if (admin) 'Email': _value(_emailOf(data, _user)),
         if (admin) 'Address': _value(data['address']),
       };
       final interests = _interests(data);
@@ -75,7 +75,7 @@ class _ProfileState extends State<Profile> {
           onPressed: _user == null
               ? null
               : () async {
-                  final saved = await Navigator.push<bool>(
+                  await Navigator.push<bool>(
                     context,
                     MaterialPageRoute(
                       builder: (_) => _EditProfile(
@@ -87,7 +87,7 @@ class _ProfileState extends State<Profile> {
                       ),
                     ),
                   );
-                  if (mounted && saved == true) {
+                  if (mounted) {
                     setState(() => _profile = _load());
                   }
                 },
@@ -220,6 +220,28 @@ List<String> _interests(Map<String, dynamic> data) =>
     (data['interests'] is Iterable)
     ? (data['interests'] as Iterable).map((item) => item.toString()).toList()
     : [];
+
+const _studentDomain = '@siswa.unimas.my';
+
+/// "71234@siswa.unimas.my" -> "71234". Returns null for any other domain.
+String? matricFromEmail(String? email) {
+  final e = email?.trim().toLowerCase();
+  if (e == null || !e.endsWith(_studentDomain)) return null;
+  final matric = e.substring(0, e.length - _studentDomain.length);
+  return matric.isEmpty ? null : matric.toUpperCase();
+}
+
+/// Email from Firestore, then Auth, then the Microsoft provider data.
+/// (Microsoft sign-in sometimes leaves user.email null.)
+String? _emailOf(Map<String, dynamic> data, User? user) =>
+    (data['email'] ??
+            user?.email ??
+            user?.providerData.map((p) => p.email).whereType<String>().firstOrNull)
+        ?.toString();
+
+/// Derived from the email first; falls back to a stored value.
+String? _matricOf(Map<String, dynamic> data, User? user) =>
+    matricFromEmail(_emailOf(data, user)) ?? data['matricNumber']?.toString();
 
 Widget _avatar(BuildContext context, String? photo, double size) =>
     CircleAvatar(
@@ -365,6 +387,8 @@ class _EditProfileState extends State<_EditProfile> {
   };
   late final Set<String> _selected = _interests(widget.data).toSet();
   bool _saving = false;
+  late String? _photoUrl =
+    widget.data['photoURL']?.toString() ?? widget.user.photoURL;
   static const _labels = {
     'fullName': 'Full name',
     'username': 'Username',
@@ -399,6 +423,7 @@ class _EditProfileState extends State<_EditProfile> {
       return;
     }
     setState(() => _saving = true);
+    final matric = _matricOf(widget.data, widget.user);
     try {
       await FirebaseFirestore.instance
           .collection('byteChew')
@@ -406,7 +431,10 @@ class _EditProfileState extends State<_EditProfile> {
           .set({
             for (final entry in _fields.entries)
               entry.key: entry.value.text.trim(),
-            if (name != null) 'name': name.text.trim(),
+            // if (name != null) 'name': name.text.trim(),
+            // if (matric != null) 'matricNumber': matric,
+            'name': ?name?.text.trim(),
+            'matricNumber': ?matric,
             'interests': _selected.toList(),
             'updatedAt': FieldValue.serverTimestamp(),
           }, SetOptions(merge: true));
@@ -529,21 +557,29 @@ class _EditProfileState extends State<_EditProfile> {
       padding: const EdgeInsets.fromLTRB(24, 12, 24, 32),
       children: [
         Center(
-          child: _avatar(
-            context,
-            widget.data['photoURL']?.toString() ?? widget.user.photoURL,
-            94,
+            child: Stack(
+              clipBehavior: Clip.none,
+              children: [
+                _avatar(context, _photoUrl, 94),
+                Positioned(
+                  right: 0,
+                  bottom: 0,
+                  child: ProfilePhotoEditButton(
+                    onPhotoUpdated: (url) => setState(() => _photoUrl = url),
+                  ),
+                ),
+              ],
+            ),
           ),
-        ),
         const SizedBox(height: 24),
         if (!widget.admin) _field(widget.university ? 'fullName' : 'username'),
         if (widget.university) ...[
-          _locked('Matric number', widget.data['matricNumber']),
+          _locked('Matric number', _matricOf(widget.data, widget.user)),
           _academicDropdown('faculty', _faculties),
           _academicDropdown('programme', _programmes),
         ],
         if (widget.university || widget.admin)
-          _locked('Email', widget.data['email'] ?? widget.user.email),
+          _locked('Email', _emailOf(widget.data, widget.user)),
         _field('phoneNumber'),
         if (widget.admin) _field('address'),
         const SizedBox(height: 12),
