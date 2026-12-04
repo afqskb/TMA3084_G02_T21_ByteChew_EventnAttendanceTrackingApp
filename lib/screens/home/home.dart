@@ -1,3 +1,6 @@
+import 'dart:async';
+
+import '../../services/event_expiry.dart';
 import '../../services/attendance.dart';
 import 'home_sidebar.dart';
 import 'home_event_cards.dart';
@@ -21,6 +24,7 @@ class Home extends StatefulWidget {
 }
 
 class _HomeState extends State<Home> {
+  Timer? _expiryTimer;
   final AuthService _auth = AuthService();
   final TextEditingController _searchController = TextEditingController();
 
@@ -35,6 +39,7 @@ class _HomeState extends State<Home> {
           .where(
             (e) =>
                 e['status'] == 'published' &&
+                !hasEventEnded(e) &&
                 (e['visibility'] == 'public' ||
                     (e['visibility'] == 'university' && _universityAccess)),
           )
@@ -109,6 +114,11 @@ class _HomeState extends State<Home> {
   @override
   void initState() {
     super.initState();
+    _expiryTimer = Timer.periodic(const Duration(seconds: 5), (_) {
+      if (mounted) {
+        setState(() {});
+      }
+    });
     Attendance.instance.addListener(_attendanceChanged);
     _getUserRole()
         .then((role) {
@@ -219,6 +229,7 @@ class _HomeState extends State<Home> {
 
   @override
   void dispose() {
+    _expiryTimer?.cancel();
     Attendance.instance.removeListener(_attendanceChanged);
     _searchController.dispose();
     super.dispose();

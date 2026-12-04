@@ -1,3 +1,5 @@
+import 'event_expiry.dart';
+
 import 'dart:convert';
 
 import 'package:firebase_ai/firebase_ai.dart';
@@ -20,7 +22,7 @@ class AISearchService {
   }) async {
     // Filter events according to user role first.
     final allowedEvents = events.where((event) {
-      if (event['status'] != 'published') {
+      if (event['status'] != 'published' || hasEventEnded(event)) {
         return false;
       }
 
@@ -42,7 +44,7 @@ class AISearchService {
         'description': event['description'],
         'category': event['category'],
         'date': event['date'],
-        'endDate': event['endDate'],
+        'endDate': parseEventDate(event['endDate'])?.toIso8601String(),
         'locationName': event['locationName'],
         'fee': event['fee'],
         'capacity': event['capacity'],
