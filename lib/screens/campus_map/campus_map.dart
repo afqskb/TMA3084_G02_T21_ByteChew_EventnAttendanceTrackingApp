@@ -1,3 +1,6 @@
+import '../../services/event_expiry.dart';
+import '../../services/attendance.dart';
+
 import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
@@ -7,6 +10,7 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import 'package:event_tracking_app/shared/app_themes.dart';
+
 import '../../data/sample_events.dart';
 import '../event_details/event_details.dart';
 
@@ -37,11 +41,6 @@ class _CampusMapState extends State<CampusMap> {
     super.dispose();
   }
 
-  DateTime? _date(dynamic v) => v is Timestamp
-      ? v.toDate()
-      : v is DateTime
-      ? v
-      : DateTime.tryParse('$v');
   LatLng? _point(Map<String, dynamic> e) {
     final p = e['location'];
     if (p is GeoPoint) return LatLng(p.latitude, p.longitude);
@@ -53,25 +52,16 @@ class _CampusMapState extends State<CampusMap> {
   }
 
   bool _available(Map<String, dynamic> e) {
-    final university = [
-      'student',
-      'staff',
-      'organizer',
-      'admin',
-    ].contains(widget.userRole);
-    final now = DateTime.now();
-    final end = _date(e['endDate']) ?? _date(e['date']);
-    final deadline = _date(e['registrationDeadline']);
+    final university = ['student', 'organizer'].contains(widget.userRole);
     return e['status'] == 'published' &&
-        (university || e['visibility'] == 'public') &&
-        e['registrationOpen'] != false &&
-        (end == null || end.isAfter(now)) &&
-        (deadline == null || deadline.isAfter(now)) &&
+        !hasEventEnded(e) &&
+        (e['visibility'] == 'public' ||
+            (e['visibility'] == 'university' && university)) &&
         _point(e) != null;
   }
 
   String _when(Map<String, dynamic> e) {
-    final d = _date(e['date'])?.toUtc().add(const Duration(hours: 8));
+    final d = parseEventDate(e['date'])?.toUtc().add(const Duration(hours: 8));
     if (d == null) return 'Date to be announced';
     return '${d.day}/${d.month}/${d.year} · ${d.hour % 12 == 0 ? 12 : d.hour % 12}:${d.minute.toString().padLeft(2, '0')} ${d.hour < 12 ? 'AM' : 'PM'}';
   }
@@ -110,7 +100,10 @@ class _CampusMapState extends State<CampusMap> {
     final scheme = theme.colorScheme;
     final colors = context.appColors;
 
-    final events = sampleEvents.where(_available).toList();
+    final events = [
+      ...sampleEvents,
+      ...Attendance.instance.remoteEvents,
+    ].where(_available).toList();
     final groups = <LatLng, List<Map<String, dynamic>>>{};
     for (final e in events) {
       groups.putIfAbsent(_point(e)!, () => []).add(e);
@@ -187,8 +180,7 @@ class _CampusMapState extends State<CampusMap> {
                             ),
                             children: [
                               TileLayer(
-                                urlTemplate:
-                                    'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
+                                urlTemplate: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
                                 userAgentPackageName:
                                     'com.bytechew.event_tracking_app',
                               ),

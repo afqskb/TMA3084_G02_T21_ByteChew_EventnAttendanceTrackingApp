@@ -1,3 +1,5 @@
+import '../../../services/event_expiry.dart';
+
 import 'package:material_ui/material_ui.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
@@ -36,12 +38,31 @@ class _CreateEventState extends State<CreateEvent> {
       ? null
       : TimeOfDay.fromDateTime(existingDate!);
 
+  late final DateTime? existingEnd = parseEventDate(widget.event?['endDate'])
+      ?.toUtc()
+      .add(const Duration(hours: 8));
+  late DateTime? endDate = existingEnd;
+  late TimeOfDay? endTime = existingEnd == null
+      ? null
+      : TimeOfDay.fromDateTime(existingEnd!);
+
+  DateTime malaysiaInstant(DateTime date, TimeOfDay time) => DateTime.utc(
+    date.year,
+    date.month,
+    date.day,
+    time.hour,
+    time.minute,
+  ).subtract(const Duration(hours: 8));
+
   String dateText(DateTime date) =>
       '${date.year.toString().padLeft(4, '0')}-${date.month.toString().padLeft(2, '0')}-${date.day.toString().padLeft(2, '0')}';
 
-  Future<void> pickDate(FormFieldState<DateTime> field) async {
+  Future<void> pickDate(
+    FormFieldState<DateTime> field, {
+    bool end = false,
+  }) async {
     final now = DateTime.now();
-    final initial = selectedDate ?? now;
+    final initial = (end ? endDate ?? selectedDate : selectedDate) ?? now;
     final picked = await showDatePicker(
       context: context,
       initialDate: initial,
@@ -49,17 +70,33 @@ class _CreateEventState extends State<CreateEvent> {
       lastDate: DateTime(initial.year > 2100 ? initial.year : 2100, 12, 31),
     );
     if (!mounted || picked == null) return;
-    setState(() => selectedDate = picked);
+    setState(() {
+      if (end) {
+        endDate = picked;
+      } else {
+        selectedDate = picked;
+      }
+    });
     field.didChange(picked);
   }
 
-  Future<void> pickTime(FormFieldState<TimeOfDay> field) async {
+  Future<void> pickTime(
+    FormFieldState<TimeOfDay> field, {
+    bool end = false,
+  }) async {
     final picked = await showTimePicker(
       context: context,
-      initialTime: selectedTime ?? TimeOfDay.now(),
+      initialTime:
+          (end ? endTime ?? selectedTime : selectedTime) ?? TimeOfDay.now(),
     );
     if (!mounted || picked == null) return;
-    setState(() => selectedTime = picked);
+    setState(() {
+      if (end) {
+        endTime = picked;
+      } else {
+        selectedTime = picked;
+      }
+    });
     field.didChange(picked);
   }
 
@@ -76,6 +113,18 @@ class _CreateEventState extends State<CreateEvent> {
 
   Future<void> save() async {
     if (!form.currentState!.validate()) return;
+    final start = malaysiaInstant(selectedDate!, selectedTime!);
+    final end = malaysiaInstant(endDate!, endTime!);
+    if (!end.isAfter(start) || !end.isAfter(DateTime.now())) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text(
+            'End time must be after the start time and in the future.',
+          ),
+        ),
+      );
+      return;
+    }
     setState(() => busy = true);
     try {
       final user = FirebaseAuth.instance.currentUser!;
@@ -107,6 +156,7 @@ class _CreateEventState extends State<CreateEvent> {
         for (final entry in fields.entries) entry.key: entry.value.text.trim(),
         'date':
             '${dateText(selectedDate!)} ${selectedTime!.hour.toString().padLeft(2, '0')}:${selectedTime!.minute.toString().padLeft(2, '0')}',
+        'endDate': Timestamp.fromDate(end),
         'capacity': int.parse(fields['capacity']!.text),
         'fee': double.parse(fields['fee']!.text),
         'visibility': audience,
@@ -245,7 +295,7 @@ class _CreateEventState extends State<CreateEvent> {
                         onTap: busy ? null : () => pickDate(field),
                         child: InputDecorator(
                           decoration: InputDecoration(
-                            labelText: 'Date',
+                            labelText: 'Start date',
                             suffixIcon: const Icon(
                               Icons.calendar_today_outlined,
                             ),
@@ -272,7 +322,7 @@ class _CreateEventState extends State<CreateEvent> {
                         onTap: busy ? null : () => pickTime(field),
                         child: InputDecorator(
                           decoration: InputDecoration(
-                            labelText: 'Time',
+                            labelText: 'Start time',
                             suffixIcon: const Icon(Icons.access_time),
                             errorText: field.errorText,
                             enabled: !busy,
@@ -281,6 +331,58 @@ class _CreateEventState extends State<CreateEvent> {
                             selectedTime == null
                                 ? 'Select time'
                                 : selectedTime!.format(context),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                  Padding(
+                    padding: const EdgeInsets.only(top: 14),
+                    child: FormField<DateTime>(
+                      initialValue: endDate,
+                      validator: (value) =>
+                          value == null ? 'Select a date' : null,
+                      builder: (field) => InkWell(
+                        borderRadius: BorderRadius.circular(12),
+                        onTap: busy ? null : () => pickDate(field, end: true),
+                        child: InputDecorator(
+                          decoration: InputDecoration(
+                            labelText: 'End date',
+                            suffixIcon: const Icon(
+                              Icons.calendar_today_outlined,
+                            ),
+                            errorText: field.errorText,
+                            enabled: !busy,
+                          ),
+                          child: Text(
+                            endDate == null
+                                ? 'Select date'
+                                : dateText(endDate!),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                  Padding(
+                    padding: const EdgeInsets.only(top: 14),
+                    child: FormField<TimeOfDay>(
+                      initialValue: endTime,
+                      validator: (value) =>
+                          value == null ? 'Select a time' : null,
+                      builder: (field) => InkWell(
+                        borderRadius: BorderRadius.circular(12),
+                        onTap: busy ? null : () => pickTime(field, end: true),
+                        child: InputDecorator(
+                          decoration: InputDecoration(
+                            labelText: 'End time',
+                            suffixIcon: const Icon(Icons.access_time),
+                            errorText: field.errorText,
+                            enabled: !busy,
+                          ),
+                          child: Text(
+                            endTime == null
+                                ? 'Select time'
+                                : endTime!.format(context),
                           ),
                         ),
                       ),

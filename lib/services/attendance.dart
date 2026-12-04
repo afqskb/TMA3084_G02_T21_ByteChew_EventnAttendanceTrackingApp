@@ -1,3 +1,5 @@
+import 'event_expiry.dart';
+
 import 'dart:async';
 
 import 'package:cloud_firestore/cloud_firestore.dart';
@@ -89,7 +91,8 @@ class Attendance extends ChangeNotifier {
     }
     event = current(event);
     final capacity = (event['capacity'] as num?)?.toInt() ?? 0;
-    return event['registrationOpen'] != false &&
+    return !hasEventEnded(event) &&
+        event['registrationOpen'] != false &&
         (capacity <= 0 || count(event) < capacity);
   }
 
@@ -205,7 +208,8 @@ class Attendance extends ChangeNotifier {
           }
           final n = (e['attendeeCount'] as num).toInt();
           if (!cancel &&
-              (!isAudienceAllowed(e, role) ||
+              (hasEventEnded(e) ||
+                  !isAudienceAllowed(e, role) ||
                   e['status'] != 'published' ||
                   e['registrationOpen'] != true ||
                   n >= (e['capacity'] as num))) {
