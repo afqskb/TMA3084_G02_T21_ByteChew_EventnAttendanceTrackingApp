@@ -210,12 +210,6 @@ class HomeSidebar extends StatelessWidget {
                         onTap: () =>
                             _openDrawerPage(CampusMap(userRole: userRole)),
                       ),
-                      _buildDrawerItem(
-                        context,
-                        icon: Icons.settings_outlined,
-                        title: 'Settings',
-                        onTap: () => _openDrawerPage(const UserSettings()),
-                      ),
                       if (_canManageEvents)
                         _buildDrawerItem(
                           context,
@@ -223,6 +217,12 @@ class HomeSidebar extends StatelessWidget {
                           title: 'Event Management',
                           onTap: () => _openDrawerPage(const ManageEvent()),
                         ),
+                      _buildDrawerItem(
+                        context,
+                        icon: Icons.settings_outlined,
+                        title: 'Settings',
+                        onTap: () => _openDrawerPage(const UserSettings()),
+                      ),
                     ],
                   ),
                 ),
