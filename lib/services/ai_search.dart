@@ -24,11 +24,9 @@ class AISearchService {
         return false;
       }
 
-      if (userRole == 'student') {
-        return true;
-      }
-
-      return event['visibility'] == 'public';
+      return event['visibility'] == 'public' ||
+          (event['visibility'] == 'university' &&
+              ['student', 'organizer'].contains(userRole));
     }).toList();
 
     // Avoid unnecessary AI requests.

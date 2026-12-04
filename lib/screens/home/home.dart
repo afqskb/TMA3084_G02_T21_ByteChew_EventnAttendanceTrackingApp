@@ -30,13 +30,15 @@ class _HomeState extends State<Home> {
   String? _searchError;
   String _userRole = 'guest';
 
-  List<Map<String, dynamic>> get _visibleEvents => sampleEvents
-      .where(
-        (e) =>
-            e['status'] == 'published' &&
-            (_universityAccess || e['visibility'] == 'public'),
-      )
-      .toList();
+  List<Map<String, dynamic>> get _visibleEvents =>
+      [...sampleEvents, ...Attendance.instance.remoteEvents]
+          .where(
+            (e) =>
+                e['status'] == 'published' &&
+                (e['visibility'] == 'public' ||
+                    (e['visibility'] == 'university' && _universityAccess)),
+          )
+          .toList();
 
   Future<void> _performAISearch() async {
     if (_isSearching || _roleLoading) return;
@@ -82,8 +84,7 @@ class _HomeState extends State<Home> {
   }
 
   bool _roleLoading = true;
-  bool get _universityAccess =>
-      ['student', 'staff', 'organizer', 'admin'].contains(_userRole);
+  bool get _universityAccess => ['student', 'organizer'].contains(_userRole);
 
   Future<String> _getUserRole() async {
     final currentUser = FirebaseAuth.instance.currentUser;
