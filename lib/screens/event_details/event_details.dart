@@ -37,7 +37,7 @@ class _EventDetailsState extends State<EventDetails> {
 
   Color get muted => Theme.of(context).colorScheme.onSurfaceVariant;
   Color get onSurface => Theme.of(context).colorScheme.onSurface;
-  Map<String, dynamic> get e => widget.event;
+  Map<String, dynamic> get e => Attendance.instance.current(widget.event);
   int get count => Attendance.instance.count(e);
   int get capacity => (e['capacity'] as num?)?.toInt() ?? 0;
   String get title => e['title']?.toString() ?? 'Event';
@@ -113,10 +113,9 @@ class _EventDetailsState extends State<EventDetails> {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
     final colors = context.appColors;
-    final poster = e['posterUrl']?.toString() ?? '';
+    final currentEvent = e;
+    final poster = currentEvent['posterUrl']?.toString() ?? '';
 
-    // Poster placeholder is a brand-fixed asset: white content on a saturated
-    // gradient is legible in both modes.
     final placeholder = Container(
       decoration: BoxDecoration(
         gradient: LinearGradient(
@@ -250,7 +249,7 @@ class _EventDetailsState extends State<EventDetails> {
                                       ),
                                     ),
                                     Text(
-                                      e['visibility'] == 'public'
+                                      currentEvent['visibility'] == 'public'
                                           ? 'Open to public'
                                           : 'University only',
                                       style: TextStyle(color: scheme.onSurface),
@@ -306,7 +305,7 @@ class _EventDetailsState extends State<EventDetails> {
                     ),
                     const SizedBox(height: 6),
                     Text(
-                      e['description']?.toString() ??
+                      currentEvent['description']?.toString() ??
                           'No description available',
                       style: TextStyle(color: muted, fontSize: 15, height: 1.6),
                     ),
@@ -380,7 +379,7 @@ class _EventDetailsState extends State<EventDetails> {
                               const SizedBox(width: 12),
                               Expanded(
                                 child: Text(
-                                  e['contactPhone']?.toString() ??
+                                  currentEvent['contactPhone']?.toString() ??
                                       'Not provided',
                                   style: TextStyle(color: scheme.onSurface),
                                 ),
@@ -394,7 +393,7 @@ class _EventDetailsState extends State<EventDetails> {
                               const SizedBox(width: 12),
                               Expanded(
                                 child: Text(
-                                  e['contactEmail']?.toString() ??
+                                  currentEvent['contactEmail']?.toString() ??
                                       'Not provided',
                                   style: TextStyle(color: scheme.onSurface),
                                 ),
@@ -414,18 +413,18 @@ class _EventDetailsState extends State<EventDetails> {
                   height: 52,
                   child: FilledButton(
                     style: FilledButton.styleFrom(
-                      backgroundColor: Attendance.instance.booked(e)
+                      backgroundColor: Attendance.instance.booked(currentEvent)
                           ? Colors.red.shade700
                           : const Color(0xFF2563EB),
                       foregroundColor: Colors.white,
                     ),
                     onPressed:
-                        Attendance.instance.booked(e) ||
-                            Attendance.instance.canBook(e)
-                        ? () => Attendance.instance.change(context, e)
+                        Attendance.instance.booked(currentEvent) ||
+                            Attendance.instance.canBook(currentEvent)
+                        ? () => Attendance.instance.change(context, currentEvent)
                         : null,
                     child: Text(
-                      Attendance.instance.booked(e)
+                      Attendance.instance.booked(currentEvent)
                           ? 'Cancel Attendance'
                           : 'Confirm Attendance',
                     ),
