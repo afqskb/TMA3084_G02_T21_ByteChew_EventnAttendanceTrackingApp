@@ -103,8 +103,8 @@ class _CampusMapState extends State<CampusMap> {
     final events = [
       ...sampleEvents,
       ...Attendance.instance.remoteEvents,
-    ].where(_available).toList();
-    final groups = <LatLng, List<Map<String, dynamic>>>{};
+    ].where((e) => _available(Map<String, dynamic>.from(e))).toList();
+    final groups = <LatLng, List>{};
     for (final e in events) {
       groups.putIfAbsent(_point(e)!, () => []).add(e);
     }
@@ -320,7 +320,7 @@ class _CampusMapState extends State<CampusMap> {
     );
   }
 
-  Widget _popup(Map<String, dynamic> e, List<Map<String, dynamic>> sameVenue) {
+  Widget _popup(Map<String, dynamic> e, List sameVenue) {
     final scheme = Theme.of(context).colorScheme;
     final colors = context.appColors;
     final muted = scheme.onSurfaceVariant;
