@@ -251,7 +251,7 @@ class _EventDetailsState extends State<EventDetails> {
                                     Text(
                                       currentEvent['visibility'] == 'public'
                                           ? 'Open to public'
-                                          : 'University only',
+                                          : 'Student only',
                                       style: TextStyle(color: scheme.onSurface),
                                     ),
                                   ],
@@ -421,7 +421,8 @@ class _EventDetailsState extends State<EventDetails> {
                     onPressed:
                         Attendance.instance.booked(currentEvent) ||
                             Attendance.instance.canBook(currentEvent)
-                        ? () => Attendance.instance.change(context, currentEvent)
+                        ? () =>
+                              Attendance.instance.change(context, currentEvent)
                         : null,
                     child: Text(
                       Attendance.instance.booked(currentEvent)
