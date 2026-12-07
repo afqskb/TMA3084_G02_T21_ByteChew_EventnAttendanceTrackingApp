@@ -144,7 +144,7 @@ class ReviewSubmission extends StatelessWidget {
                               const Text('Audience'),
                               Text(
                                 e['visibility'] == 'university'
-                                    ? 'UNIMAS community'
+                                    ? 'Student'
                                     : 'Public',
                                 style: const TextStyle(
                                   fontWeight: FontWeight.bold,
