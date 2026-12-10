@@ -12,7 +12,23 @@ class AdminDashboard extends StatefulWidget {
 }
 
 class _AdminDashboardState extends State<AdminDashboard> {
-  bool accounts = false;
+  Widget _tab(String label, {required bool selected, required VoidCallback onTap}) {
+    final colors = context.appColors;
+    return Expanded(
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 4),
+        child: OutlinedButton(
+          style: OutlinedButton.styleFrom(
+            backgroundColor: selected ? colors.accentEnd : colors.panel,
+            foregroundColor: selected ? colors.onAccent : null,
+          ),
+          onPressed: onTap,
+          child: Text(label),
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final colors = context.appColors;
@@ -30,65 +46,43 @@ class _AdminDashboardState extends State<AdminDashboard> {
               padding: const EdgeInsets.all(20),
               child: Row(
                 children: [
-                  for (final account in [false, true])
-                    Expanded(
-                      child: Padding(
-                        padding: const EdgeInsets.symmetric(horizontal: 4),
-                        child: OutlinedButton(
-                          style: OutlinedButton.styleFrom(
-                            backgroundColor: accounts == account
-                                ? colors.accentEnd
-                                : colors.panel,
-                            foregroundColor: accounts == account
-                                ? colors.onAccent
-                                : null,
-                          ),
-                          onPressed: () => setState(() => accounts = account),
-                          child: Text(account ? 'Account' : 'Event'),
-                        ),
-                      ),
-                    ),
-                ],
-              ),
-            ),
-            if (accounts)
-              Expanded(
-                child: Center(
-                  child: FilledButton(
-                    onPressed: () => Navigator.push(
+                  _tab('Event', selected: true, onTap: () {}),
+                  _tab(
+                    'Account',
+                    selected: false,
+                    onTap: () => Navigator.push(
                       context,
                       MaterialPageRoute(builder: (_) => const UserManagement()),
                     ),
-                    child: const Text('Manage Users'),
                   ),
-                ),
-              )
-            else
-              Expanded(
-                child: StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
-                  stream: FirebaseFirestore.instance
-                      .collection('events')
-                      .snapshots(),
-                  builder: (context, snapshot) {
-                    if (snapshot.hasError) {
-                      return Center(child: Text('${snapshot.error}'));
-                    }
-                    if (!snapshot.hasData) {
-                      return const Center(child: CircularProgressIndicator());
-                    }
-                    if (snapshot.data!.docs.isEmpty) {
-                      return const Center(child: Text('No events yet'));
-                    }
-                    return ListView(
-                      padding: const EdgeInsets.fromLTRB(20, 0, 20, 24),
-                      children: [
-                        for (final doc in snapshot.data!.docs)
-                          _event(context, doc),
-                      ],
-                    );
-                  },
-                ),
+                ],
               ),
+            ),
+            Expanded(
+              child: StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
+                stream: FirebaseFirestore.instance
+                    .collection('events')
+                    .snapshots(),
+                builder: (context, snapshot) {
+                  if (snapshot.hasError) {
+                    return Center(child: Text('${snapshot.error}'));
+                  }
+                  if (!snapshot.hasData) {
+                    return const Center(child: CircularProgressIndicator());
+                  }
+                  if (snapshot.data!.docs.isEmpty) {
+                    return const Center(child: Text('No events yet'));
+                  }
+                  return ListView(
+                    padding: const EdgeInsets.fromLTRB(20, 0, 20, 24),
+                    children: [
+                      for (final doc in snapshot.data!.docs)
+                        _event(context, doc),
+                    ],
+                  );
+                },
+              ),
+            ),
           ],
         ),
       ),

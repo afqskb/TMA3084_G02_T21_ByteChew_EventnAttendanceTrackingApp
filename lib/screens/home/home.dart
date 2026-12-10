@@ -33,18 +33,17 @@ class _HomeState extends State<Home> {
   String? _searchError;
   String _userRole = 'guest';
 
-  List<Map<String, dynamic>> get _visibleEvents =>
-      <Map<String, dynamic>>[
-            ...Attendance.instance.remoteEvents,
-          ]
-          .where(
-            (e) =>
-                e['status'] == 'published' &&
-                !hasEventEnded(e) &&
-                (e['visibility'] == 'public' ||
-                    (e['visibility'] == 'university' && _universityAccess)),
-          )
-          .toList();
+List<Map<String, dynamic>> get _visibleEvents {
+  final role = _userRole == 'guest' ? 'public' : _userRole;
+  return Attendance.instance.remoteEvents
+      .map((e) => Map<String, dynamic>.from(e as Map))
+      .where(
+        (e) =>
+            !hasEventEnded(e) &&
+            Attendance.instance.isAudienceAllowed(e, role),
+      )
+      .toList();
+}
 
   Future<void> _performAISearch() async {
     if (_isSearching || _roleLoading) return;

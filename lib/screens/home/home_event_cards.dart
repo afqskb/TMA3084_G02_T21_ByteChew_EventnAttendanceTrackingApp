@@ -1,10 +1,10 @@
 import '../../services/attendance.dart';
-
+import '../../services/event_expiry.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:event_tracking_app/shared/app_themes.dart';
 
 String _eventDate(dynamic value) {
-  final parsed = DateTime.tryParse(value.toString());
+  final parsed = parseEventDate(value);
   if (parsed == null) return 'Date to be announced';
   final d = parsed.toUtc().add(const Duration(hours: 8));
   String two(int n) => n.toString().padLeft(2, '0');
