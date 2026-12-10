@@ -6,7 +6,7 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 
-import '../data/sample_events.dart';
+
 import '../shared/app_themes.dart';
 
 class EventNotificationItem {
@@ -176,27 +176,23 @@ class Attendance extends ChangeNotifier {
   }
 
   void _onEventsSnapshot(QuerySnapshot snap) {
-    final publishedEvents = [];
+    final publishedEvents = <Map<String, dynamic>>[];
     final seenIds = <String>{};
 
     for (final doc in snap.docs) {
-      final idStr = doc.id.toString();
-      final rawData = doc.data();
-      final data = <dynamic, dynamic>{};
-      if (rawData is Map) {
-        data.addAll(rawData);
-      }
-      data['id'] = idStr;
-      data['remote'] = true;
-      seenIds.add(idStr);
+    final idStr = doc.id.toString();
+    final data = Map<String, dynamic>.from(doc.data() as Map);
+    data['id'] = idStr;
+    data['remote'] = true;
+    seenIds.add(idStr);
 
-      final statusNorm =
-          (data['status'] ?? 'published').toString().trim().toLowerCase();
-      if (statusNorm == 'published') {
-        publishedEvents.add(data);
-      }
-      _evaluateEventChange(idStr, data);
+    final statusNorm =
+        (data['status'] ?? 'published').toString().trim().toLowerCase();
+    if (statusNorm == 'published') {
+      publishedEvents.add(data);
     }
+    _evaluateEventChange(idStr, data);
+  }
 
     // Detect booked remote events that were deleted from Firestore.
     for (final id in _remoteIds) {
@@ -325,7 +321,7 @@ class Attendance extends ChangeNotifier {
       (event['remote'] == true ? _remoteIds : _ids).contains(
         event['id'].toString(),
       );
-  List get events => [...sampleEvents, ...remoteEvents]
+  List get events => [...remoteEvents]
       .where((e) => booked(Map.from(e as Map)))
       .toList();
 

@@ -11,7 +11,6 @@ import 'package:url_launcher/url_launcher.dart';
 
 import 'package:event_tracking_app/shared/app_themes.dart';
 
-import '../../data/sample_events.dart';
 import '../event_details/event_details.dart';
 
 class CampusMap extends StatefulWidget {
@@ -101,7 +100,6 @@ class _CampusMapState extends State<CampusMap> {
     final colors = context.appColors;
 
     final events = [
-      ...sampleEvents,
       ...Attendance.instance.remoteEvents,
     ].where((e) => _available(Map<String, dynamic>.from(e))).toList();
     final groups = <LatLng, List>{};

@@ -5,24 +5,15 @@ import '../../services/attendance.dart';
 import 'home_sidebar.dart';
 import 'home_event_cards.dart';
 import '../event_details/event_details.dart';
-import '../notifications/notifications.dart';
 
 import 'package:event_tracking_app/services/auth.dart';
 import 'package:event_tracking_app/shared/app_themes.dart';
 
 import '../../services/ai_search.dart';
-import '../../data/sample_events.dart';
 
 import 'package:material_ui/material_ui.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
-
-Map<String, dynamic> _asEventMap(dynamic raw) {
-  if (raw is Map) {
-    return Map.castFrom(raw);
-  }
-  return {};
-}
 
 class Home extends StatefulWidget {
   const Home({super.key});
@@ -38,27 +29,22 @@ class _HomeState extends State<Home> {
 
   final AISearchService _ai = AISearchService();
   bool _isSearching = false;
-  List? _results;
+  List<Map<String, dynamic>>? _results;
   String? _searchError;
-  String? _searchNotice;
   String _userRole = 'guest';
 
-  bool get _universityAccess =>
-      ['student', 'organizer', 'organiser', 'admin', 'staff']
-          .contains(_userRole.trim().toLowerCase());
-
-  List get _visibleEvents => [...sampleEvents, ...Attendance.instance.remoteEvents]
-      .where((raw) {
-        final e = _asEventMap(raw);
-        final status =
-            (e['status'] ?? 'published').toString().trim().toLowerCase();
-        final vis =
-            (e['visibility'] ?? 'public').toString().trim().toLowerCase();
-        return status == 'published' &&
-            !hasEventEnded(e) &&
-            (vis == 'public' || (vis == 'university' && _universityAccess));
-      })
-      .toList();
+  List<Map<String, dynamic>> get _visibleEvents =>
+      <Map<String, dynamic>>[
+            ...Attendance.instance.remoteEvents,
+          ]
+          .where(
+            (e) =>
+                e['status'] == 'published' &&
+                !hasEventEnded(e) &&
+                (e['visibility'] == 'public' ||
+                    (e['visibility'] == 'university' && _universityAccess)),
+          )
+          .toList();
 
   Future<void> _performAISearch() async {
     if (_isSearching || _roleLoading) return;
@@ -68,32 +54,26 @@ class _HomeState extends State<Home> {
       setState(() {
         _results = null;
         _searchError = null;
-        _searchNotice = null;
       });
       return;
     }
     setState(() {
       _isSearching = true;
       _searchError = null;
-      _searchNotice = null;
     });
     try {
-      final result = await _ai.searchEventsWithMeta(
+      final result = await _ai.searchEvents(
         query: query,
         events: _visibleEvents,
         userRole: _userRole,
-      ) as AISearchResult;
+      );
       if (!mounted) return;
-      setState(() {
-        _results = result.events;
-        _searchNotice = result.notice;
-      });
+      setState(() => _results = result);
     } catch (e) {
       debugPrint('AI search: $e');
       if (!mounted) return;
       setState(() {
         _results = null;
-        _searchNotice = null;
         _searchError = 'AI search failed. Please try again.';
       });
     } finally {
@@ -106,11 +86,11 @@ class _HomeState extends State<Home> {
       _searchController.clear();
       _results = null;
       _searchError = null;
-      _searchNotice = null;
     });
   }
 
   bool _roleLoading = true;
+  bool get _universityAccess => ['student', 'organizer'].contains(_userRole);
 
   Future<String> _getUserRole() async {
     final currentUser = FirebaseAuth.instance.currentUser;
@@ -129,7 +109,7 @@ class _HomeState extends State<Home> {
     }
 
     final data = document.data();
-    return (data?['role'] as String? ?? 'guest').trim();
+    return data?['role'] as String? ?? 'guest';
   }
 
   @override
@@ -165,7 +145,7 @@ class _HomeState extends State<Home> {
     if (mounted) setState(() {});
   }
 
-  final _categories = const [
+  final List<String> _categories = [
     'All Events',
     'Cultural',
     'Technology',
@@ -189,7 +169,7 @@ class _HomeState extends State<Home> {
     return DateTime(local.year, local.month, local.day);
   }
 
-  bool _matchesDate(Map event) {
+  bool _matchesDate(Map<String, dynamic> event) {
     final range = _dateRange;
     if (range == null) return true;
     final date = _malaysiaDate(event['date']);
@@ -199,6 +179,7 @@ class _HomeState extends State<Home> {
   }
 
   Future<void> _pickDateRange() async {
+    // No forced dark Theme here: the picker inherits the active theme.
     final range = await showDateRangePicker(
       context: context,
       firstDate: DateTime(2020),
@@ -260,7 +241,6 @@ class _HomeState extends State<Home> {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
     final colors = context.appColors;
-    final hasNotifications = Attendance.instance.hasNotifications;
 
     return Scaffold(
       drawer: HomeSidebar(
@@ -304,26 +284,50 @@ class _HomeState extends State<Home> {
                 clipBehavior: Clip.none,
                 children: [
                   const Icon(Icons.notifications_outlined, size: 26),
-                  if (hasNotifications)
-                    Positioned(
-                      right: 0,
-                      top: 0,
-                      child: CircleAvatar(
-                        radius: 4,
-                        backgroundColor: colors.accentStart,
-                      ),
+                  Positioned(
+                    right: 0,
+                    top: 0,
+                    child: CircleAvatar(
+                      radius: 4,
+                      backgroundColor: colors.accentStart,
                     ),
+                  ),
                 ],
               ),
             ),
-            onPressed: () async {
-              await Navigator.push(
-                context,
-                MaterialPageRoute<void>(
-                  builder: (_) => const NotificationsScreen(),
-                ),
+            onPressed: () {
+              showModalBottomSheet<void>(
+                context: context,
+                showDragHandle: true,
+                builder: (context) {
+                  return SafeArea(
+                    child: Padding(
+                      padding: const EdgeInsets.all(24),
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          const Icon(
+                            Icons.notifications_none_rounded,
+                            size: 44,
+                          ),
+                          const SizedBox(height: 12),
+                          Text(
+                            'Notifications',
+                            style: Theme.of(context).textTheme.titleLarge,
+                          ),
+                          const SizedBox(height: 8),
+                          const Text(
+                            'You will see event reminders, updates, '
+                            'and other notifications here.',
+                            textAlign: TextAlign.center,
+                          ),
+                          const SizedBox(height: 20),
+                        ],
+                      ),
+                    ),
+                  );
+                },
               );
-              if (mounted) setState(() {});
             },
           ),
         ],
@@ -362,7 +366,6 @@ class _HomeState extends State<Home> {
                         onChanged: (_) => setState(() {
                           _results = null;
                           _searchError = null;
-                          _searchNotice = null;
                         }),
                         onSubmitted: (_) => _performAISearch(),
                         textInputAction: TextInputAction.search,
@@ -533,13 +536,6 @@ class _HomeState extends State<Home> {
                   ),
                 ],
               ),
-              if (_searchNotice != null) ...[
-                const SizedBox(height: 6),
-                Text(
-                  _searchNotice!,
-                  style: TextStyle(color: scheme.onSurfaceVariant, fontSize: 12),
-                ),
-              ],
               const SizedBox(height: 10),
               if (_searchError != null)
                 Text(_searchError!, style: TextStyle(color: scheme.error)),
@@ -556,39 +552,25 @@ class _HomeState extends State<Home> {
 
   List<Widget> _buildEvents() {
     final visible = _visibleEvents;
-    final allowedIds = [];
-    for (final raw in visible) {
-      if (raw is Map) {
-        allowedIds.add(raw['id'].toString());
-      }
-    }
-    final source = _results ?? visible;
-    final filtered = [];
-    for (final raw in source) {
-      if (raw is! Map) continue;
-      final e = _asEventMap(raw);
-      if (!allowedIds.contains(e['id'].toString()) || !_matchesDate(e)) {
-        continue;
-      }
-      if (_selectedCategory == 'All Events' ||
-          e['category'] == _selectedCategory ||
-          (_selectedCategory == 'Workshop' &&
-              e['title'].toString().toLowerCase().contains('workshop'))) {
-        filtered.add(e);
-      }
-    }
-    return buildHomeEventCards(
-      context,
-      List.castFrom(filtered),
-      (event, colors) async {
-        await Navigator.push(
-          context,
-          MaterialPageRoute<void>(
-            builder: (_) => EventDetails(event: event, posterColors: colors),
-          ),
-        );
-        if (mounted) setState(() {});
-      },
-    );
+    final allowedIds = visible.map((e) => e['id']).toSet();
+    final events = (_results ?? visible)
+        .where((e) => allowedIds.contains(e['id']) && _matchesDate(e))
+        .where(
+          (e) =>
+              _selectedCategory == 'All Events' ||
+              e['category'] == _selectedCategory ||
+              (_selectedCategory == 'Workshop' &&
+                  e['title'].toString().toLowerCase().contains('workshop')),
+        )
+        .toList();
+    return buildHomeEventCards(context, events, (event, colors) async {
+      await Navigator.push(
+        context,
+        MaterialPageRoute<void>(
+          builder: (_) => EventDetails(event: event, posterColors: colors),
+        ),
+      );
+      if (mounted) setState(() {});
+    });
   }
 }
