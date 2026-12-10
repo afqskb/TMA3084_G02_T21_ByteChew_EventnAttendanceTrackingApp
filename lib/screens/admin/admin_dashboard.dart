@@ -5,14 +5,8 @@ import '../../shared/app_themes.dart';
 import 'review_event_submission/review_submission.dart';
 import 'manage_user/manage_user.dart';
 
-class AdminDashboard extends StatefulWidget {
+class AdminDashboard extends StatelessWidget {
   const AdminDashboard({super.key});
-  @override
-  State<AdminDashboard> createState() => _AdminDashboardState();
-}
-
-class _AdminDashboardState extends State<AdminDashboard> {
-  bool accounts = false;
   @override
   Widget build(BuildContext context) {
     final colors = context.appColors;
@@ -36,14 +30,21 @@ class _AdminDashboardState extends State<AdminDashboard> {
                         padding: const EdgeInsets.symmetric(horizontal: 4),
                         child: OutlinedButton(
                           style: OutlinedButton.styleFrom(
-                            backgroundColor: accounts == account
+                            backgroundColor: !account
                                 ? colors.accentEnd
                                 : colors.panel,
-                            foregroundColor: accounts == account
-                                ? colors.onAccent
-                                : null,
+                            foregroundColor: !account ? colors.onAccent : null,
                           ),
-                          onPressed: () => setState(() => accounts = account),
+                          onPressed: () {
+                            if (account) {
+                              Navigator.push(
+                                context,
+                                MaterialPageRoute(
+                                  builder: (_) => const UserManagement(),
+                                ),
+                              );
+                            }
+                          },
                           child: Text(account ? 'Account' : 'Event'),
                         ),
                       ),
@@ -51,44 +52,31 @@ class _AdminDashboardState extends State<AdminDashboard> {
                 ],
               ),
             ),
-            if (accounts)
-              Expanded(
-                child: Center(
-                  child: FilledButton(
-                    onPressed: () => Navigator.push(
-                      context,
-                      MaterialPageRoute(builder: (_) => const UserManagement()),
-                    ),
-                    child: const Text('Manage Users'),
-                  ),
-                ),
-              )
-            else
-              Expanded(
-                child: StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
-                  stream: FirebaseFirestore.instance
-                      .collection('events')
-                      .snapshots(),
-                  builder: (context, snapshot) {
-                    if (snapshot.hasError) {
-                      return Center(child: Text('${snapshot.error}'));
-                    }
-                    if (!snapshot.hasData) {
-                      return const Center(child: CircularProgressIndicator());
-                    }
-                    if (snapshot.data!.docs.isEmpty) {
-                      return const Center(child: Text('No events yet'));
-                    }
-                    return ListView(
-                      padding: const EdgeInsets.fromLTRB(20, 0, 20, 24),
-                      children: [
-                        for (final doc in snapshot.data!.docs)
-                          _event(context, doc),
-                      ],
-                    );
-                  },
-                ),
+            Expanded(
+              child: StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
+                stream: FirebaseFirestore.instance
+                    .collection('events')
+                    .snapshots(),
+                builder: (context, snapshot) {
+                  if (snapshot.hasError) {
+                    return Center(child: Text('${snapshot.error}'));
+                  }
+                  if (!snapshot.hasData) {
+                    return const Center(child: CircularProgressIndicator());
+                  }
+                  if (snapshot.data!.docs.isEmpty) {
+                    return const Center(child: Text('No events yet'));
+                  }
+                  return ListView(
+                    padding: const EdgeInsets.fromLTRB(20, 0, 20, 24),
+                    children: [
+                      for (final doc in snapshot.data!.docs)
+                        _event(context, doc),
+                    ],
+                  );
+                },
               ),
+            ),
           ],
         ),
       ),
