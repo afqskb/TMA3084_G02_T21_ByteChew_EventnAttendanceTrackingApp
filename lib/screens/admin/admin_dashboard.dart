@@ -57,7 +57,7 @@ class _AdminDashboardState extends State<AdminDashboard> {
                   child: FilledButton(
                     onPressed: () => Navigator.push(
                       context,
-                      MaterialPageRoute(builder: (_) => const ManageUser()),
+                      MaterialPageRoute(builder: (_) => const UserManagement()),
                     ),
                     child: const Text('Manage Users'),
                   ),
