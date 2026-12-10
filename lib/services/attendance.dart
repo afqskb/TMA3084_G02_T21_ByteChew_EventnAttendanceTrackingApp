@@ -6,7 +6,6 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 
-
 import '../shared/app_themes.dart';
 
 class EventNotificationItem {
@@ -41,9 +40,42 @@ class Attendance extends ChangeNotifier {
       _organiserAlerts.clear();
       if (user != null) {
         _eventSub = FirebaseFirestore.instance
-            .collection('events')
+            .collection('byteChew')
+            .doc(user.uid)
             .snapshots()
-            .listen(_onEventsSnapshot, onError: (Object e) => debugPrint('$e'));
+            .asyncExpand((profile) {
+              final role = (profile.data()?['role'] ?? 'public')
+                  .toString()
+                  .trim()
+                  .toLowerCase();
+
+              Query<Map<String, dynamic>> query = FirebaseFirestore.instance
+                  .collection('events')
+                  .where('status', isEqualTo: 'published');
+
+              if ([
+                'student',
+                'staff',
+                'organizer',
+                'organiser',
+                'admin',
+              ].contains(role)) {
+                query = query.where(
+                  'visibility',
+                  whereIn: ['public', 'university'],
+                );
+              } else {
+                query = query.where('visibility', isEqualTo: 'public');
+              }
+
+              return query.snapshots();
+            })
+            .listen(
+              _onEventsSnapshot,
+              onError: (Object e) {
+                debugPrint('Event loading error: $e');
+              },
+            );
         _bookingSub = FirebaseFirestore.instance
             .collection('byteChew')
             .doc(user.uid)
@@ -114,8 +146,9 @@ class Attendance extends ChangeNotifier {
   }
 
   String _formatTimeLabel(Map snapshot) {
-    final explicitTime =
-        (snapshot['time'] ?? snapshot['startTime'] ?? '').toString().trim();
+    final explicitTime = (snapshot['time'] ?? snapshot['startTime'] ?? '')
+        .toString()
+        .trim();
     if (explicitTime.isNotEmpty) return explicitTime;
     final dt = parseEventDate(snapshot['date']);
     if (dt != null) {
@@ -180,19 +213,21 @@ class Attendance extends ChangeNotifier {
     final seenIds = <String>{};
 
     for (final doc in snap.docs) {
-    final idStr = doc.id.toString();
-    final data = Map<String, dynamic>.from(doc.data() as Map);
-    data['id'] = idStr;
-    data['remote'] = true;
-    seenIds.add(idStr);
+      final idStr = doc.id.toString();
+      final data = Map<String, dynamic>.from(doc.data() as Map);
+      data['id'] = idStr;
+      data['remote'] = true;
+      seenIds.add(idStr);
 
-    final statusNorm =
-        (data['status'] ?? 'published').toString().trim().toLowerCase();
-    if (statusNorm == 'published') {
-      publishedEvents.add(data);
+      final statusNorm = (data['status'] ?? 'published')
+          .toString()
+          .trim()
+          .toLowerCase();
+      if (statusNorm == 'published') {
+        publishedEvents.add(data);
+      }
+      _evaluateEventChange(idStr, data);
     }
-    _evaluateEventChange(idStr, data);
-  }
 
     // Detect booked remote events that were deleted from Firestore.
     for (final id in _remoteIds) {
@@ -317,13 +352,10 @@ class Attendance extends ChangeNotifier {
   final _bookings = <String, Set<String>>{};
   String get _uid => FirebaseAuth.instance.currentUser?.uid ?? 'guest';
   Set<String> get _ids => _bookings.putIfAbsent(_uid, () => <String>{});
-  bool booked(Map event) =>
-      (event['remote'] == true ? _remoteIds : _ids).contains(
-        event['id'].toString(),
-      );
-  List get events => [...remoteEvents]
-      .where((e) => booked(Map.from(e as Map)))
-      .toList();
+  bool booked(Map event) => (event['remote'] == true ? _remoteIds : _ids)
+      .contains(event['id'].toString());
+  List get events =>
+      [...remoteEvents].where((e) => booked(Map.from(e as Map))).toList();
 
   List get upcomingWeekReminders {
     final now = DateTime.now();
@@ -357,10 +389,17 @@ class Attendance extends ChangeNotifier {
       bookingAlerts.isNotEmpty ||
       organiserChangeAlerts.isNotEmpty;
 
+  int _safeInt(dynamic value) {
+    if (value is num && value.isFinite) {
+      return value.toInt();
+    }
+    return int.tryParse(value?.toString() ?? '') ?? 0;
+  }
+
   int count(Map event) {
     final idStr = event['id'].toString();
     if (event['remote'] == true) {
-      return (current(event)['attendeeCount'] as num?)?.toInt() ?? 0;
+      return _safeInt(current(event)['attendeeCount']);
     }
     var localCount = 0;
     for (final ids in _bookings.values) {
@@ -368,7 +407,7 @@ class Attendance extends ChangeNotifier {
         localCount += 1;
       }
     }
-    return ((event['attendeeCount'] as num?)?.toInt() ?? 0) + localCount;
+    return _safeInt(event['attendeeCount']) + localCount;
   }
 
   bool isAudienceAllowed(Map event, String role) {
@@ -397,10 +436,12 @@ class Attendance extends ChangeNotifier {
       return false;
     }
     final latest = current(event);
-    final status =
-        (latest['status'] ?? 'published').toString().trim().toLowerCase();
+    final status = (latest['status'] ?? 'published')
+        .toString()
+        .trim()
+        .toLowerCase();
     if (status == 'cancelled' || status == 'canceled') return false;
-    final capacity = (latest['capacity'] as num?)?.toInt() ?? 0;
+    final capacity = _safeInt(latest['capacity']);
     return !hasEventEnded(latest) &&
         latest['registrationOpen'] != false &&
         (capacity <= 0 || count(latest) < capacity);
@@ -525,10 +566,20 @@ class Attendance extends ChangeNotifier {
           if ((eNorm['visibility']?.toString().trim() ?? '').isEmpty) {
             eNorm['visibility'] = 'public';
           }
-          final n = (eNorm['attendeeCount'] as num?)?.toInt() ?? 0;
-          final capacity = (eNorm['capacity'] as num?)?.toInt() ?? 0;
-          final statusNorm =
-              (eNorm['status'] ?? 'published').toString().trim().toLowerCase();
+          final rawCount = eNorm['attendeeCount'];
+          final rawCapacity = eNorm['capacity'];
+          if (rawCount is! int ||
+              rawCount < 0 ||
+              rawCapacity is! int ||
+              rawCapacity <= 0) {
+            throw StateError('Invalid event count or capacity in Firestore');
+          }
+          final n = rawCount;
+          final capacity = rawCapacity;
+          final statusNorm = (eNorm['status'] ?? 'published')
+              .toString()
+              .trim()
+              .toLowerCase();
           if (!cancel &&
               (hasEventEnded(eNorm) ||
                   !isAudienceAllowed(eNorm, role) ||

@@ -5,7 +5,7 @@ import '../../shared/app_themes.dart';
 import 'review_event_submission/review_submission.dart';
 import 'manage_user/manage_user.dart';
 
-class AdminDashboard extends StatefulWidget {
+class AdminDashboard extends StatelessWidget {
   const AdminDashboard({super.key});
   @override
   State<AdminDashboard> createState() => _AdminDashboardState();
