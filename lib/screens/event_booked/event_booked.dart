@@ -87,8 +87,7 @@ class EventJoined extends StatelessWidget {
                             ? 'Date TBA'
                             : '${date.day}.${date.month}.${date.year} • ${date.hour % 12 == 0 ? 12 : date.hour % 12}:${date.minute.toString().padLeft(2, '0')} ${date.hour < 12 ? 'AM' : 'PM'}';
                         final venue =
-                            event['locationName']?.toString() ??
-                            'Venue TBA';
+                            event['locationName']?.toString() ?? 'Venue TBA';
 
                         return Material(
                           color: Colors.transparent,
@@ -135,7 +134,8 @@ class EventJoined extends StatelessWidget {
                                                       color: colors.panelAlt,
                                                       child: Icon(
                                                         Icons.event,
-                                                        color: colors.accentText,
+                                                        color:
+                                                            colors.accentText,
                                                       ),
                                                     ),
                                               ),

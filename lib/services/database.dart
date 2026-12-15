@@ -11,16 +11,22 @@ class DatabaseService {
 
   // Create or update user data
   Future<void> updateUserData(String role, String name) async {
-    await byteChewCollection.doc(uid).set({
-      'role': role,
-      'name': name,
-      'updatedAt': FieldValue.serverTimestamp(),
-    }, SetOptions(merge: true));
+    await byteChewCollection
+        .doc(uid)
+        .set({
+          'role': role,
+          'name': name,
+          'updatedAt': FieldValue.serverTimestamp(),
+        }, SetOptions(merge: true))
+        .timeout(const Duration(seconds: 15));
   }
 
   // Get existing user data
   Future<Map<String, dynamic>?> getUserData() async {
-    final document = await byteChewCollection.doc(uid).get();
+    final document = await byteChewCollection
+        .doc(uid)
+        .get(const GetOptions(source: Source.server))
+        .timeout(const Duration(seconds: 15));
 
     if (document.exists) {
       return document.data();
@@ -50,5 +56,4 @@ class DatabaseService {
   Future<void> deleteUserData() async {
     await byteChewCollection.doc(uid).delete();
   }
-
 }

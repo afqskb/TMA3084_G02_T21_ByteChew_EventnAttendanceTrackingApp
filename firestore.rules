@@ -1,0 +1,510 @@
+
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ==========================================
+    // AUTHENTICATION
+    // ==========================================
+
+    function signedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return signedIn() && request.auth.uid == userId;
+    }
+
+    // ==========================================
+    // ACCOUNT ROLES
+    // ==========================================
+
+    function userDocPath() {
+      return /databases/$(database)/documents/byteChew/$(request.auth.uid);
+    }
+
+    function accountRole() {
+      return exists(userDocPath())
+        ? get(userDocPath()).data.role
+        : 'public';
+    }
+
+    function isAdmin() {
+      return signedIn() && accountRole() == 'admin';
+    }
+
+    function isOrganiser() {
+      return signedIn() && (
+        accountRole() == 'organizer'
+        || accountRole() == 'organiser'
+      );
+    }
+
+    // ==========================================
+    // EVENT AUDIENCE RESTRICTIONS
+    // ==========================================
+
+    function canJoinEvent(e) {
+      return signedIn() && (
+        (
+          (!e.keys().hasAll(['visibility']) || e.visibility == 'public')
+          && accountRole() in [
+            'public',
+            'student',
+            'organizer',
+            'organiser',
+            'admin',
+            'staff'
+          ]
+        )
+        ||
+        (
+          e.visibility == 'university'
+          && accountRole() in [
+            'student',
+            'organizer',
+            'organiser',
+            'admin',
+            'staff'
+          ]
+        )
+      );
+    }
+
+    // ==========================================
+    // EVENT EXPIRY & REGISTRATION
+    // ==========================================
+
+    function eventNotEnded(e) {
+      return !e.keys().hasAll(['endDate'])
+        || e.endDate == null
+        || !(e.endDate is timestamp)
+        || request.time < e.endDate;
+    }
+
+    function isRegistrationOpen(e) {
+      return !e.keys().hasAll(['registrationOpen'])
+        || e.registrationOpen == true;
+    }
+
+    // ==========================================
+    // DOCUMENT PATHS
+    // ==========================================
+
+    function eventPath(eventId) {
+      return /databases/$(database)/documents/events/$(eventId);
+    }
+
+    function bookingPath(eventId) {
+      return /databases/$(database)/documents/byteChew/$(request.auth.uid)/eventBookings/$(eventId);
+    }
+
+    // ==========================================
+    // USER ACCOUNTS
+    // ==========================================
+
+    match /byteChew/{userId} {
+
+      // ========================================
+      // FCM DEVICE REGISTRATION
+      // ========================================
+
+      match /fcmInstallations/{installationId} {
+
+        // Users can only view their own devices.
+        allow read: if isOwner(userId);
+
+        // Users can register or refresh their own device.
+        allow create, update: if isOwner(userId)
+          && request.resource.data.keys().hasOnly([
+            'fid',
+            'platform',
+            'updatedAt'
+          ])
+          && request.resource.data.keys().hasAll([
+            'fid',
+            'platform',
+            'updatedAt'
+          ])
+          && request.resource.data.fid == installationId
+          && request.resource.data.platform is string
+          && request.resource.data.updatedAt == request.time;
+
+        // Users can remove their own device registration.
+        allow delete: if isOwner(userId);
+      }
+
+      // ========================================
+      // IN-APP NOTIFICATIONS
+      // ========================================
+
+      match /notifications/{notificationId} {
+
+        // Users can only view their own notifications.
+        allow read: if isOwner(userId);
+
+        // Save a new notification.
+        allow create: if isOwner(userId)
+          && request.resource.data.keys().hasOnly([
+            'eventId',
+            'event',
+            'message',
+            'isUpdateAlert',
+            'timestamp',
+            'isRead'
+          ])
+          && request.resource.data.keys().hasAll([
+            'eventId',
+            'event',
+            'message',
+            'isUpdateAlert',
+            'timestamp',
+            'isRead'
+          ])
+          && request.resource.data.eventId is string
+          && request.resource.data.event is map
+          && request.resource.data.message is string
+          && request.resource.data.isUpdateAlert is bool
+          && request.resource.data.timestamp == request.time
+          && request.resource.data.isRead == false;
+
+        // Allow users to mark their notifications as read.
+        allow update: if isOwner(userId)
+          && request.resource.data.diff(resource.data)
+            .affectedKeys().hasOnly(['isRead'])
+          && request.resource.data.isRead is bool;
+
+        // Allow users to delete their own notifications.
+        allow delete: if isOwner(userId);
+      }
+
+      allow read: if isOwner(userId) || isAdmin();
+
+      allow create: if isOwner(userId) && (
+        request.resource.data.role == 'public'
+        ||
+        (
+          request.auth.token.firebase.sign_in_provider == 'microsoft.com'
+          && (
+            (
+              request.resource.data.role == 'student'
+              && request.auth.token.email.lower()
+                .matches('.*@siswa\\.unimas\\.my')
+            )
+            ||
+            (
+              request.resource.data.role == 'staff'
+              && request.auth.token.email.lower()
+                .matches('.*@unimas\\.my')
+            )
+          )
+        )
+      );
+
+      allow update: if isOwner(userId)
+        && !request.resource.data.diff(resource.data)
+          .affectedKeys().hasAny(['role']);
+
+      // Admin changes another user's role.
+      allow update: if isAdmin()
+        && userId != request.auth.uid
+        && request.resource.data.diff(resource.data)
+          .affectedKeys().hasOnly([
+            'role',
+            'roleUpdatedAt',
+            'roleUpdatedBy'
+          ])
+        && request.resource.data.role in [
+          'student',
+          'organizer',
+          'staff',
+          'admin'
+        ];
+
+      allow delete: if false;
+
+      // ========================================
+      // BOOKED EVENTS
+      // ========================================
+
+      match /eventBookings/{eventId} {
+
+        allow read: if isOwner(userId);
+
+        // Confirm attendance.
+        allow create: if isOwner(userId)
+          && request.resource.data.keys()
+            .hasOnly(['eventId', 'bookedAt'])
+          && request.resource.data.keys()
+            .hasAll(['eventId', 'bookedAt'])
+          && request.resource.data.eventId == eventId
+          && request.resource.data.bookedAt == request.time
+          && canJoinEvent(get(eventPath(eventId)).data)
+          && eventNotEnded(get(eventPath(eventId)).data)
+          && get(eventPath(eventId)).data.status == 'published'
+          && isRegistrationOpen(get(eventPath(eventId)).data)
+          && getAfter(eventPath(eventId)).data.attendeeCount
+            == get(eventPath(eventId)).data.attendeeCount + 1;
+
+        // Cancel attendance.
+        allow delete: if isOwner(userId)
+          && getAfter(eventPath(eventId)).data.attendeeCount
+            == get(eventPath(eventId)).data.attendeeCount - 1;
+
+        allow update: if false;
+      }
+    }
+
+    // ==========================================
+    // EXISTING USER COLLECTION
+    // ==========================================
+
+    match /users/{userId} {
+
+      allow read, write: if isOwner(userId);
+    }
+
+    // ==========================================
+    // EVENT MANAGEMENT
+    // ==========================================
+
+       match /events/{eventId} {
+
+      // FR-18: Allow confirmed attendees to detect event cancellation.
+      allow get: if signedIn()
+        && resource.data.status == 'cancelled'
+        && exists(bookingPath(eventId))
+        && canJoinEvent(resource.data);
+
+      // Read published events, own events,
+      // or all events for administrators.
+      allow read: if signedIn() && (
+        isAdmin()
+        ||
+        (
+          isOrganiser()
+          && resource.data.organiserId == request.auth.uid
+        )
+        ||
+        (
+          resource.data.status == 'published'
+          && (
+            resource.data.visibility == 'public'
+            ||
+            (
+              resource.data.visibility == 'university'
+              && accountRole() in [
+                'student',
+                'organizer',
+                'organiser',
+                'staff',
+                'admin'
+              ]
+            )
+          )
+        )
+      );
+
+      // ========================================
+      // ORGANISER CREATES EVENT
+      // ========================================
+
+      allow create: if isOrganiser()
+        && request.resource.data.organiserId == request.auth.uid
+        && request.resource.data.status == 'pending'
+        && request.resource.data.registrationOpen == false
+        && request.resource.data.attendeeCount == 0
+        && request.resource.data.capacity is int
+        && request.resource.data.capacity > 0
+        && request.resource.data.visibility in [
+          'public',
+          'university'
+        ]
+        && eventNotEnded(request.resource.data);
+
+      allow update: if
+
+        // ======================================
+        // ORGANISER EDITS OR CANCELS OWN EVENT
+        // ======================================
+
+        (
+          isOrganiser()
+          && resource.data.organiserId == request.auth.uid
+          && request.resource.data.organiserId == request.auth.uid
+          && resource.data.status != 'cancelled'
+
+          && (
+            request.resource.data.status == resource.data.status
+            ||
+            request.resource.data.status == 'cancelled'
+            ||
+            (
+              resource.data.status in ['published', 'rejected']
+              && request.resource.data.status == 'pending'
+            )
+          )
+
+          && request.resource.data.status in [
+            'pending',
+            'published',
+            'cancelled'
+          ]
+
+          && (
+            (
+              request.resource.data.status == 'pending'
+              && request.resource.data.registrationOpen == false
+            )
+            ||
+            (
+              request.resource.data.status == 'published'
+              && request.resource.data.registrationOpen == true
+            )
+            ||
+            (
+              request.resource.data.status == 'cancelled'
+              && request.resource.data.registrationOpen == false
+            )
+          )
+
+            && (
+            (
+              request.resource.data.status == 'cancelled'
+              && request.resource.data.attendeeCount == 0
+            )
+            ||
+            (
+              request.resource.data.status != 'cancelled'
+              && request.resource.data.attendeeCount
+                == resource.data.attendeeCount
+            )
+          )
+
+          && request.resource.data.capacity is int
+          && request.resource.data.capacity > 0
+          && request.resource.data.capacity
+            >= resource.data.attendeeCount
+
+          && request.resource.data.visibility in [
+            'public',
+            'university'
+          ]
+
+                    && (
+            request.resource.data.status == 'cancelled'
+            || eventNotEnded(request.resource.data)
+          )
+
+          && (
+            request.resource.data.status != 'cancelled'
+            ||
+            request.resource.data.diff(resource.data)
+              .affectedKeys().hasOnly([
+                'status',
+                'registrationOpen',
+                'attendeeCount'
+              ])
+          )
+        )
+
+        ||
+
+        // ======================================
+        // ADMIN APPROVES OR REJECTS EVENT
+        // ======================================
+
+        (
+          isAdmin()
+          && resource.data.status == 'pending'
+
+          && request.resource.data.status in [
+            'published',
+            'rejected'
+          ]
+
+          && request.resource.data.registrationOpen
+            == (request.resource.data.status == 'published')
+
+          && (
+            request.resource.data.status == 'rejected'
+            || eventNotEnded(resource.data)
+          )
+
+          && request.resource.data.diff(resource.data)
+            .affectedKeys().hasOnly([
+              'status',
+              'registrationOpen',
+              'reviewedAt',
+              'reviewedBy'
+            ])
+        )
+
+        ||
+
+              // ======================================
+        // ADMIN REMOVES APPROVED EVENT
+        // ======================================
+
+        (
+          isAdmin()
+          && resource.data.status == 'published'
+          && request.resource.data.status == 'cancelled'
+          && request.resource.data.registrationOpen == false
+          && request.resource.data.attendeeCount == 0
+
+          && request.resource.data.diff(resource.data)
+            .affectedKeys().hasOnly([
+              'status',
+              'registrationOpen',
+              'attendeeCount'
+            ])
+        )
+
+        ||
+
+        // ======================================
+        // USER CONFIRMS OR CANCELS ATTENDANCE
+        // ======================================
+
+        (
+          signedIn()
+          && resource.data.status == 'published'
+
+          && request.resource.data.diff(resource.data)
+            .affectedKeys().hasOnly(['attendeeCount'])
+
+          && (
+
+            // Confirm attendance.
+            (
+              isRegistrationOpen(resource.data)
+              && canJoinEvent(resource.data)
+              && eventNotEnded(resource.data)
+              && !exists(bookingPath(eventId))
+              && existsAfter(bookingPath(eventId))
+              && request.resource.data.attendeeCount
+                == resource.data.attendeeCount + 1
+              && request.resource.data.attendeeCount
+                <= resource.data.capacity
+            )
+
+            ||
+
+            // Cancel attendance.
+            (
+              exists(bookingPath(eventId))
+              && !existsAfter(bookingPath(eventId))
+              && request.resource.data.attendeeCount
+                == resource.data.attendeeCount - 1
+              && request.resource.data.attendeeCount >= 0
+            )
+          )
+        );
+
+      // Prevent permanent deletion of event records.
+      allow delete: if false;
+    }
+  }
+}

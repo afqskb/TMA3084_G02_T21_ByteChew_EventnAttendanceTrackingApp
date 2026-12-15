@@ -1,3 +1,4 @@
+import 'package:event_tracking_app/services/connectivity_service.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
@@ -49,6 +50,7 @@ class _ProfilePhotoEditButtonState extends State<ProfilePhotoEditButton> {
       if (image == null || !mounted) return;
 
       setState(() => _uploading = true);
+      await ConnectivityService.requireInternet();
 
       // 2. Read the image bytes.
       final bytes = await image.readAsBytes();
@@ -77,7 +79,8 @@ class _ProfilePhotoEditButtonState extends State<ProfilePhotoEditButton> {
       await FirebaseFirestore.instance
           .collection('byteChew')
           .doc(user.uid)
-          .set({'photoURL': downloadUrl}, SetOptions(merge: true));
+          .set({'photoURL': downloadUrl}, SetOptions(merge: true))
+          .timeout(const Duration(seconds: 15));
 
       // 8. Refresh the cached user.
       await user.reload();
@@ -94,7 +97,14 @@ class _ProfilePhotoEditButtonState extends State<ProfilePhotoEditButton> {
       if (!mounted) return;
       setState(() => _uploading = false);
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Failed to update profile photo: $e')),
+        SnackBar(
+          content: Text(
+            ConnectivityService.message(
+              e,
+              'Failed to update profile photo: $e',
+            ),
+          ),
+        ),
       );
     }
   }

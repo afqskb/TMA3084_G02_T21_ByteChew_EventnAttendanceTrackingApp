@@ -1,3 +1,4 @@
+import 'package:event_tracking_app/services/connectivity_service.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:event_tracking_app/services/auth.dart';
 
@@ -43,6 +44,7 @@ class _RegisterState extends State<Register> {
     });
 
     try {
+      await ConnectivityService.requireInternet();
       final result = await _auth.registerWithEmailAndPassword(
         _emailController.text.trim(),
         _passwordController.text,
@@ -57,7 +59,10 @@ class _RegisterState extends State<Register> {
     } catch (e) {
       if (mounted) {
         setState(() {
-          _error = 'Unable to create your account. Please try again.';
+          _error = ConnectivityService.message(
+            e,
+            'Unable to create your account. Please try again.',
+          );
         });
       }
     } finally {
@@ -166,7 +171,8 @@ class _RegisterState extends State<Register> {
                                 return 'Please enter a valid email address.';
                               }
 
-                              if (value.endsWith('@siswa.unimas.my') || value.endsWith('@unimas.my')) {
+                              if (value.endsWith('@siswa.unimas.my') ||
+                                  value.endsWith('@unimas.my')) {
                                 return 'Please login via microsoft.';
                               }
                               return null;

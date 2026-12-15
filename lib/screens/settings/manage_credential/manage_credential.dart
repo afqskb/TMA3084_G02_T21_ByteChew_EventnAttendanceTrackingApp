@@ -1,3 +1,4 @@
+import 'package:event_tracking_app/services/connectivity_service.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -38,17 +39,17 @@ class _ManageCredentialState extends State<ManageCredential> {
   }
 
   String _providerLabel(String id) {
-  switch (id) {
-    case 'password':
-      return 'Email & password';
-    case 'google.com':
-      return 'Google';
-    case 'microsoft.com':
-      return 'Microsoft';
-    default:
-      return id;
+    switch (id) {
+      case 'password':
+        return 'Email & password';
+      case 'google.com':
+        return 'Google';
+      case 'microsoft.com':
+        return 'Microsoft';
+      default:
+        return id;
+    }
   }
-}
 
   Future<void> _changePassword() async {
     if (!_formKey.currentState!.validate()) return;
@@ -57,6 +58,7 @@ class _ManageCredentialState extends State<ManageCredential> {
 
     setState(() => _loading = true);
     try {
+      await ConnectivityService.requireInternet();
       // Re-authenticate first: updatePassword is a sensitive operation.
       final credential = EmailAuthProvider.credential(
         email: user.email!,
@@ -73,6 +75,12 @@ class _ManageCredentialState extends State<ManageCredential> {
     } on FirebaseAuthException catch (e) {
       if (!mounted) return;
       _showMessage(_errorText(e));
+    } catch (e) {
+      if (mounted) {
+        _showMessage(
+          ConnectivityService.message(e, 'Operation could not be confirmed.'),
+        );
+      }
     } finally {
       if (mounted) setState(() => _loading = false);
     }
@@ -84,12 +92,19 @@ class _ManageCredentialState extends State<ManageCredential> {
 
     setState(() => _loading = true);
     try {
+      await ConnectivityService.requireInternet();
       await FirebaseAuth.instance.sendPasswordResetEmail(email: email);
       if (!mounted) return;
       _showMessage('Password reset email sent to $email.');
     } on FirebaseAuthException catch (e) {
       if (!mounted) return;
       _showMessage(_errorText(e));
+    } catch (e) {
+      if (mounted) {
+        _showMessage(
+          ConnectivityService.message(e, 'Operation could not be confirmed.'),
+        );
+      }
     } finally {
       if (mounted) setState(() => _loading = false);
     }
@@ -107,7 +122,7 @@ class _ManageCredentialState extends State<ManageCredential> {
       case 'too-many-requests':
         return 'Too many attempts. Please try again later.';
       case 'network-request-failed':
-        return 'Network error. Check your connection.';
+        return ConnectivityService.offline;
       default:
         return e.message ?? 'Something went wrong.';
     }
@@ -159,9 +174,11 @@ class _ManageCredentialState extends State<ManageCredential> {
                             labelText: 'Current password',
                             border: const OutlineInputBorder(),
                             suffixIcon: IconButton(
-                              icon: Icon(_hideCurrent
-                                  ? Icons.visibility
-                                  : Icons.visibility_off),
+                              icon: Icon(
+                                _hideCurrent
+                                    ? Icons.visibility
+                                    : Icons.visibility_off,
+                              ),
                               onPressed: () =>
                                   setState(() => _hideCurrent = !_hideCurrent),
                             ),
@@ -178,9 +195,11 @@ class _ManageCredentialState extends State<ManageCredential> {
                             labelText: 'New password',
                             border: const OutlineInputBorder(),
                             suffixIcon: IconButton(
-                              icon: Icon(_hideNew
-                                  ? Icons.visibility
-                                  : Icons.visibility_off),
+                              icon: Icon(
+                                _hideNew
+                                    ? Icons.visibility
+                                    : Icons.visibility_off,
+                              ),
                               onPressed: () =>
                                   setState(() => _hideNew = !_hideNew),
                             ),
@@ -203,8 +222,9 @@ class _ManageCredentialState extends State<ManageCredential> {
                             labelText: 'Confirm new password',
                             border: OutlineInputBorder(),
                           ),
-                          validator: (v) =>
-                              v != _newCtrl.text ? 'Passwords do not match' : null,
+                          validator: (v) => v != _newCtrl.text
+                              ? 'Passwords do not match'
+                              : null,
                         ),
                         const SizedBox(height: 16),
                         SizedBox(
@@ -215,8 +235,9 @@ class _ManageCredentialState extends State<ManageCredential> {
                                 ? const SizedBox(
                                     height: 20,
                                     width: 20,
-                                    child:
-                                        CircularProgressIndicator(strokeWidth: 2),
+                                    child: CircularProgressIndicator(
+                                      strokeWidth: 2,
+                                    ),
                                   )
                                 : const Text('Update password'),
                           ),
@@ -229,7 +250,9 @@ class _ManageCredentialState extends State<ManageCredential> {
                     alignment: Alignment.centerLeft,
                     child: TextButton(
                       onPressed: _loading ? null : _sendResetEmail,
-                      child: const Text('Forgot your password? Email me a reset link'),
+                      child: const Text(
+                        'Forgot your password? Email me a reset link',
+                      ),
                     ),
                   ),
                 ],

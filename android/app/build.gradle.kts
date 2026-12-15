@@ -8,10 +8,11 @@ plugins {
 android {
     namespace = "com.bytechew.event_tracking_app"
     testNamespace = "com.bytechew.event_tracking_app_test"
-    compileSdk = flutter.compileSdkVersion
+   compileSdk = 37
     ndkVersion = flutter.ndkVersion
 
     compileOptions {
+        isCoreLibraryDesugaringEnabled = true
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
     }
@@ -53,7 +54,7 @@ flutter {
 dependencies {
   // Import the Firebase BoM
   implementation(platform("com.google.firebase:firebase-bom:35.0.2"))
-
+coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.4")
 
   // TODO: Add the dependencies for Firebase products you want to use
   // When using the BoM, don't specify versions in Firebase dependencies

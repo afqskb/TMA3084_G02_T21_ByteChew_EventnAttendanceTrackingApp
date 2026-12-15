@@ -1,3 +1,4 @@
+import 'package:event_tracking_app/services/connectivity_service.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 
@@ -190,6 +191,7 @@ class AdminDashboard extends StatelessWidget {
                   );
                   if (yes != true) return;
                   try {
+                    await ConnectivityService.requireInternet();
                     await FirebaseFirestore.instance.runTransaction((tx) async {
                       final current = await tx.get(doc.reference);
                       if (current.data()?['status'] != 'published') {
@@ -198,12 +200,16 @@ class AdminDashboard extends StatelessWidget {
                       tx.update(doc.reference, {
                         'status': 'cancelled',
                         'registrationOpen': false,
+                        'attendeeCount': 0,
                       });
                     });
                   } catch (e) {
                     if (context.mounted) {
-                      ScaffoldMessenger.of(context)
-                          .showSnackBar(SnackBar(content: Text('$e')));
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        SnackBar(
+                          content: Text(ConnectivityService.message(e, '$e')),
+                        ),
+                      );
                     }
                   }
                 },

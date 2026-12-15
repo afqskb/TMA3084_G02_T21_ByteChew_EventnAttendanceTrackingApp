@@ -28,6 +28,7 @@ environment:
 # the latest version available on pub.dev. To see which dependencies have newer
 # versions available, run `flutter pub outdated`.
 dependencies:
+  http: ^1.6.0
   flutter:
     sdk: flutter
 
@@ -47,6 +48,9 @@ dependencies:
   latlong2: ^0.10.1
   firebase_storage: ^14.1.0
   image_picker: ^1.2.4
+  firebase_messaging: ^17.1.0
+  flutter_local_notifications: ^23.0.4
+  timezone: ^0.11.2
 
 
   # The following adds the Cupertino Icons font to your application.
