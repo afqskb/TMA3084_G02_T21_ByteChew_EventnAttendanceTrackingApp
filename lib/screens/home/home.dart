@@ -5,6 +5,7 @@ import '../../services/attendance.dart';
 import 'home_sidebar.dart';
 import 'home_event_cards.dart';
 import '../event_details/event_details.dart';
+import '../notifications/notifications.dart';
 
 import 'package:event_tracking_app/services/auth.dart';
 import 'package:event_tracking_app/shared/app_themes.dart';
@@ -24,6 +25,8 @@ class Home extends StatefulWidget {
 
 class _HomeState extends State<Home> {
   Timer? _expiryTimer;
+  late final Stream<QuerySnapshot<Map<String, dynamic>>> _notificationsStream;
+  late final String? _notificationUid;
   final AuthService _auth = AuthService();
   final TextEditingController _searchController = TextEditingController();
 
@@ -31,12 +34,15 @@ class _HomeState extends State<Home> {
   bool _isSearching = false;
   List<Map<String, dynamic>>? _results;
   String? _searchError;
+  String? _searchNotice;
+  bool _usedGemini = false;
   String _userRole = 'guest';
+  Set<String> _interests = {};
+  StreamSubscription<DocumentSnapshot<Map<String, dynamic>>>?
+  _profileSubscription;
 
   List<Map<String, dynamic>> get _visibleEvents =>
-      <Map<String, dynamic>>[
-            ...Attendance.instance.remoteEvents,
-          ]
+      <Map<String, dynamic>>[...Attendance.instance.remoteEvents]
           .where(
             (e) =>
                 e['status'] == 'published' &&
@@ -54,26 +60,37 @@ class _HomeState extends State<Home> {
       setState(() {
         _results = null;
         _searchError = null;
+        _searchNotice = null;
+        _usedGemini = false;
       });
       return;
     }
     setState(() {
       _isSearching = true;
       _searchError = null;
+      _searchNotice = null;
+      _usedGemini = false;
     });
     try {
-      final result = await _ai.searchEvents(
+      final result = await _ai.searchEventsWithMeta(
         query: query,
         events: _visibleEvents,
         userRole: _userRole,
+        remoteRanker: _ai.rankWithGemini,
       );
       if (!mounted) return;
-      setState(() => _results = result);
+      setState(() {
+        _results = List<Map<String, dynamic>>.from(result.events);
+        _usedGemini = !result.usedFallback && result.events.isNotEmpty;
+        _searchNotice = result.notice;
+      });
     } catch (e) {
       debugPrint('AI search: $e');
       if (!mounted) return;
       setState(() {
         _results = null;
+        _searchNotice = null;
+        _usedGemini = false;
         _searchError = 'AI search failed. Please try again.';
       });
     } finally {
@@ -86,59 +103,69 @@ class _HomeState extends State<Home> {
       _searchController.clear();
       _results = null;
       _searchError = null;
+      _searchNotice = null;
+      _usedGemini = false;
     });
   }
 
   bool _roleLoading = true;
-  bool get _universityAccess => ['student', 'organizer'].contains(_userRole);
+  bool get _universityAccess => [
+    'student',
+    'organizer',
+    'organiser',
+    'staff',
+    'admin',
+  ].contains(_userRole);
 
-  Future<String> _getUserRole() async {
-    final currentUser = FirebaseAuth.instance.currentUser;
-
-    if (currentUser == null) {
-      return 'guest';
+  void _watchProfile() {
+    final uid = FirebaseAuth.instance.currentUser?.uid;
+    if (uid == null) {
+      _roleLoading = false;
+      return;
     }
-
-    final document = await FirebaseFirestore.instance
+    _profileSubscription = FirebaseFirestore.instance
         .collection('byteChew')
-        .doc(currentUser.uid)
-        .get();
-
-    if (!document.exists) {
-      return 'guest';
-    }
-
-    final data = document.data();
-    return data?['role'] as String? ?? 'guest';
+        .doc(uid)
+        .snapshots()
+        .listen(
+          (doc) {
+            if (!mounted || FirebaseAuth.instance.currentUser?.uid != uid) {
+              return;
+            }
+            final data = doc.data();
+            final raw = data?['interests'];
+            setState(() {
+              _userRole = data?['role']?.toString() ?? 'guest';
+              _interests = raw is Iterable
+                  ? raw
+                        .map((item) => item.toString().trim().toLowerCase())
+                        .where((item) => item.isNotEmpty)
+                        .toSet()
+                  : <String>{};
+              _roleLoading = false;
+            });
+          },
+          onError: (Object error) {
+            if (!mounted) return;
+            setState(() {
+              _roleLoading = false;
+            });
+          },
+        );
   }
 
   @override
   void initState() {
     super.initState();
+    _notificationUid = FirebaseAuth.instance.currentUser?.uid;
+    _notificationsStream = Attendance.instance.notificationsStream;
     _expiryTimer = Timer.periodic(const Duration(seconds: 5), (_) {
       if (mounted) {
         setState(() {});
       }
     });
     Attendance.instance.addListener(_attendanceChanged);
-    _getUserRole()
-        .then((role) {
-          if (mounted) {
-            setState(() {
-              _userRole = role;
-              _roleLoading = false;
-            });
-          }
-        })
-        .catchError((Object error) {
-          debugPrint('Role lookup: $error');
-          if (mounted) {
-            setState(() {
-              _userRole = 'guest';
-              _roleLoading = false;
-            });
-          }
-        });
+    _watchProfile();
   }
 
   void _attendanceChanged() {
@@ -161,9 +188,7 @@ class _HomeState extends State<Home> {
   DateTimeRange? _dateRange;
 
   DateTime? _malaysiaDate(dynamic value) {
-    final parsed = value is Timestamp
-        ? value.toDate()
-        : DateTime.tryParse(value.toString());
+    final parsed = parseEventDate(value);
     if (parsed == null) return null;
     final local = parsed.toUtc().add(const Duration(hours: 8));
     return DateTime(local.year, local.month, local.day);
@@ -231,6 +256,7 @@ class _HomeState extends State<Home> {
   @override
   void dispose() {
     _expiryTimer?.cancel();
+    _profileSubscription?.cancel();
     Attendance.instance.removeListener(_attendanceChanged);
     _searchController.dispose();
     super.dispose();
@@ -284,49 +310,53 @@ class _HomeState extends State<Home> {
                 clipBehavior: Clip.none,
                 children: [
                   const Icon(Icons.notifications_outlined, size: 26),
+
                   Positioned(
                     right: 0,
                     top: 0,
-                    child: CircleAvatar(
-                      radius: 4,
-                      backgroundColor: colors.accentStart,
+                    child: StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
+                      stream: _notificationsStream,
+                      builder: (context, snapshot) {
+                        if (_notificationUid == null ||
+                            FirebaseAuth.instance.currentUser?.uid !=
+                                _notificationUid) {
+                          return const SizedBox.shrink();
+                        }
+                        final hasUnread =
+                            snapshot.data?.docs.any((doc) {
+                              final data = doc.data();
+
+                              if (data['isRead'] == true) {
+                                return false;
+                              }
+
+                              return Attendance.instance.shouldShowNotification(
+                                doc.id,
+                                data,
+                              );
+                            }) ??
+                            false;
+
+                        if (!hasUnread) {
+                          return const SizedBox.shrink();
+                        }
+
+                        return CircleAvatar(
+                          radius: 4,
+                          backgroundColor: colors.accentStart,
+                        );
+                      },
                     ),
                   ),
                 ],
               ),
             ),
             onPressed: () {
-              showModalBottomSheet<void>(
-                context: context,
-                showDragHandle: true,
-                builder: (context) {
-                  return SafeArea(
-                    child: Padding(
-                      padding: const EdgeInsets.all(24),
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          const Icon(
-                            Icons.notifications_none_rounded,
-                            size: 44,
-                          ),
-                          const SizedBox(height: 12),
-                          Text(
-                            'Notifications',
-                            style: Theme.of(context).textTheme.titleLarge,
-                          ),
-                          const SizedBox(height: 8),
-                          const Text(
-                            'You will see event reminders, updates, '
-                            'and other notifications here.',
-                            textAlign: TextAlign.center,
-                          ),
-                          const SizedBox(height: 20),
-                        ],
-                      ),
-                    ),
-                  );
-                },
+              Navigator.push(
+                context,
+                MaterialPageRoute<void>(
+                  builder: (_) => const NotificationsScreen(),
+                ),
               );
             },
           ),
@@ -366,6 +396,8 @@ class _HomeState extends State<Home> {
                         onChanged: (_) => setState(() {
                           _results = null;
                           _searchError = null;
+                          _searchNotice = null;
+                          _usedGemini = false;
                         }),
                         onSubmitted: (_) => _performAISearch(),
                         textInputAction: TextInputAction.search,
@@ -527,7 +559,13 @@ class _HomeState extends State<Home> {
                     _isSearching
                         ? 'AI is sorting events...'
                         : _results != null
-                        ? 'Sorted by: AI search'
+                        ? (_results!.isEmpty
+                              ? 'No events to sort'
+                              : _usedGemini
+                              ? 'Sorted by: Gemini AI'
+                              : 'Sorted by: event date')
+                        : _interests.isEmpty
+                        ? 'Sorted by: event date'
                         : 'Sorted by: your interests',
                     style: TextStyle(
                       color: scheme.onSurfaceVariant,
@@ -539,6 +577,16 @@ class _HomeState extends State<Home> {
               const SizedBox(height: 10),
               if (_searchError != null)
                 Text(_searchError!, style: TextStyle(color: scheme.error)),
+              if (_searchNotice != null) ...[
+                const SizedBox(height: 4),
+                Text(
+                  _searchNotice!,
+                  style: TextStyle(
+                    color: scheme.onSurfaceVariant,
+                    fontSize: 12,
+                  ),
+                ),
+              ],
               if (_roleLoading)
                 const Center(child: CircularProgressIndicator())
               else
@@ -552,9 +600,22 @@ class _HomeState extends State<Home> {
 
   List<Widget> _buildEvents() {
     final visible = _visibleEvents;
-    final allowedIds = visible.map((e) => e['id']).toSet();
-    final events = (_results ?? visible)
-        .where((e) => allowedIds.contains(e['id']) && _matchesDate(e))
+    final visibleById = {for (final event in visible) event['id']: event};
+    final ranked = _results;
+    final currentEvents = ranked == null
+        ? List<Map<String, dynamic>>.from(
+            _ai.rankByInterestsAndQuery(
+              events: visible,
+              query: '',
+              interests: _interests,
+            ),
+          )
+        : ranked
+              .map((event) => visibleById[event['id']])
+              .whereType<Map<String, dynamic>>()
+              .toList();
+    final events = currentEvents
+        .where(_matchesDate)
         .where(
           (e) =>
               _selectedCategory == 'All Events' ||

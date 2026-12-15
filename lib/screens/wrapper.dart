@@ -5,7 +5,7 @@ import 'package:event_tracking_app/models/app_user.dart';
 import 'package:provider/provider.dart';
 
 class Wrapper extends StatelessWidget {
-  const new({super.key});
+  const Wrapper({super.key});
 
   @override
   Widget build(BuildContext context) {
@@ -13,8 +13,8 @@ class Wrapper extends StatelessWidget {
 
     if (user == null) {
       return Authenticate();
-    } else {
-      return Home();
     }
+
+    return Home(key: ValueKey(user.uid));
   }
 }

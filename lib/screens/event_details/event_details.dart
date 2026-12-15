@@ -1,4 +1,5 @@
 import '../../services/attendance.dart';
+import '../../services/event_expiry.dart';
 
 import 'package:material_ui/material_ui.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
@@ -39,15 +40,18 @@ class _EventDetailsState extends State<EventDetails> {
   Color get onSurface => Theme.of(context).colorScheme.onSurface;
   Map<String, dynamic> get e => Attendance.instance.current(widget.event);
   int get count => Attendance.instance.count(e);
-  int get capacity => (e['capacity'] as num?)?.toInt() ?? 0;
+  int get capacity {
+    final value = e['capacity'];
+
+    if (value is num) return value.toInt();
+
+    return int.tryParse(value?.toString() ?? '') ?? 0;
+  }
+
   String get title => e['title']?.toString() ?? 'Event';
   String get venue => e['locationName']?.toString() ?? 'Venue to be announced';
   DateTime? get date =>
-      (e['date'] is Timestamp
-              ? (e['date'] as Timestamp).toDate()
-              : DateTime.tryParse(e['date'].toString()))
-          ?.toUtc()
-          .add(const Duration(hours: 8));
+      parseEventDate(e['date'])?.toUtc().add(const Duration(hours: 8));
   String get day {
     final d = date;
     return d == null
@@ -114,6 +118,22 @@ class _EventDetailsState extends State<EventDetails> {
     final scheme = theme.colorScheme;
     final colors = context.appColors;
     final currentEvent = e;
+    final eventStatus = (currentEvent['status'] ?? 'published')
+        .toString()
+        .trim()
+        .toLowerCase();
+
+    final isCancelled =
+        eventStatus == 'cancelled' ||
+        eventStatus == 'canceled' ||
+        currentEvent['cancelled'] == true ||
+        currentEvent['isCancelled'] == true;
+
+    final isUnavailable =
+        currentEvent['remote'] == true &&
+        !Attendance.instance.remoteEvents.any(
+          (event) => event['id'].toString() == currentEvent['id'].toString(),
+        );
     final poster = currentEvent['posterUrl']?.toString() ?? '';
 
     final placeholder = Container(
@@ -419,13 +439,19 @@ class _EventDetailsState extends State<EventDetails> {
                       foregroundColor: Colors.white,
                     ),
                     onPressed:
-                        Attendance.instance.booked(currentEvent) ||
-                            Attendance.instance.canBook(currentEvent)
+                        !isCancelled &&
+                            !isUnavailable &&
+                            (Attendance.instance.booked(currentEvent) ||
+                                Attendance.instance.canBook(currentEvent))
                         ? () =>
                               Attendance.instance.change(context, currentEvent)
                         : null,
                     child: Text(
-                      Attendance.instance.booked(currentEvent)
+                      isCancelled
+                          ? 'Event Cancelled'
+                          : isUnavailable
+                          ? 'Event Unavailable'
+                          : Attendance.instance.booked(currentEvent)
                           ? 'Cancel Attendance'
                           : 'Confirm Attendance',
                     ),

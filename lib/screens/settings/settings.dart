@@ -2,7 +2,7 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 //import 'package:firebase_auth/firebase_auth.dart';
-import 'package:event_tracking_app/screens/settings/account_delete/account_delete.dart';
+
 import 'package:event_tracking_app/screens/settings/manage_email/manage_email.dart';
 import 'package:event_tracking_app/screens/settings/link_account/link_account.dart';
 import 'package:event_tracking_app/screens/settings/manage_credential/manage_credential.dart';
@@ -41,7 +41,7 @@ class UserSettings extends StatelessWidget {
             subtitle: 'Personalise your app experience',
           ),
           const SizedBox(height: 12),
-        // APPEARANCE: Light, Dark, or System default.
+          // APPEARANCE: Light, Dark, or System default.
           Card(
             margin: EdgeInsets.zero,
             elevation: 0,
@@ -223,8 +223,15 @@ class UserSettings extends StatelessWidget {
                 subtitle: 'Permanently delete your account',
                 iconColor: colors.error,
                 titleColor: colors.error,
-                onTap: () =>
-                    AccountDeletionHelper.confirmDeleteAccount(context),
+                onTap: () {
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    const SnackBar(
+                      content: Text(
+                        'Account deletion is not available in this version.',
+                      ),
+                    ),
+                  );
+                },
               ),
             ],
           ),
@@ -271,11 +278,7 @@ class _SectionTitle extends StatelessWidget {
   final String? subtitle;
   final Color? color;
 
-  const _SectionTitle({
-    required this.title,
-    this.subtitle,
-    this.color,
-  });
+  const _SectionTitle({required this.title, this.subtitle, this.color});
 
   @override
   Widget build(BuildContext context) {
@@ -323,9 +326,7 @@ class _SettingsGroup extends StatelessWidget {
       clipBehavior: Clip.antiAlias,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(20),
-        side: BorderSide(
-          color: colors.outlineVariant.withValues(alpha: 0.5),
-        ),
+        side: BorderSide(color: colors.outlineVariant.withValues(alpha: 0.5)),
       ),
       child: Column(children: children),
     );
@@ -374,10 +375,7 @@ class _SettingsTile extends StatelessWidget {
     final colors = theme.colorScheme;
 
     return ListTile(
-      contentPadding: const EdgeInsets.symmetric(
-        horizontal: 16,
-        vertical: 8,
-      ),
+      contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
       minLeadingWidth: 0,
       leading: Container(
         width: 42,
@@ -386,11 +384,7 @@ class _SettingsTile extends StatelessWidget {
           color: (iconColor ?? colors.primary).withValues(alpha: 0.10),
           borderRadius: BorderRadius.circular(13),
         ),
-        child: Icon(
-          icon,
-          color: iconColor ?? colors.primary,
-          size: 21,
-        ),
+        child: Icon(icon, color: iconColor ?? colors.primary, size: 21),
       ),
       title: Text(
         title,

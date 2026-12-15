@@ -10,8 +10,9 @@ class ResetPasswordDialog extends StatefulWidget {
 
 class _ResetPasswordDialogState extends State<ResetPasswordDialog> {
   final _formKey = GlobalKey<FormState>();
-  late final TextEditingController _controller =
-      TextEditingController(text: widget.initialEmail);
+  late final TextEditingController _controller = TextEditingController(
+    text: widget.initialEmail,
+  );
 
   @override
   void dispose() {

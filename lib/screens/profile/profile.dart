@@ -1,8 +1,10 @@
+import 'package:event_tracking_app/services/connectivity_service.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:event_tracking_app/shared/app_themes.dart';
 import 'package:event_tracking_app/screens/profile/profile_edit_photo.dart';
+
 import '../admin/admin_dashboard.dart';
 import 'unimas_programmes.dart';
 
@@ -40,7 +42,11 @@ class _ProfileState extends State<Profile> {
           appBar: AppBar(title: const Text('Profile')),
           body: Center(
             child: TextButton(
-              onPressed: () => setState(() => _profile = _load()),
+              onPressed: () {
+                setState(() {
+                  _profile = _load();
+                });
+              },
               child: const Text('Could not load profile. Retry'),
             ),
           ),
@@ -87,8 +93,11 @@ class _ProfileState extends State<Profile> {
                       ),
                     ),
                   );
+
                   if (mounted) {
-                    setState(() => _profile = _load());
+                    setState(() {
+                      _profile = _load();
+                    });
                   }
                 },
           child: const Text('Edit'),
@@ -236,7 +245,10 @@ String? matricFromEmail(String? email) {
 String? _emailOf(Map<String, dynamic> data, User? user) =>
     (data['email'] ??
             user?.email ??
-            user?.providerData.map((p) => p.email).whereType<String>().firstOrNull)
+            user?.providerData
+                .map((p) => p.email)
+                .whereType<String>()
+                .firstOrNull)
         ?.toString();
 
 /// Derived from the email first; falls back to a stored value.
@@ -388,7 +400,7 @@ class _EditProfileState extends State<_EditProfile> {
   late final Set<String> _selected = _interests(widget.data).toSet();
   bool _saving = false;
   late String? _photoUrl =
-    widget.data['photoURL']?.toString() ?? widget.user.photoURL;
+      widget.data['photoURL']?.toString() ?? widget.user.photoURL;
   static const _labels = {
     'fullName': 'Full name',
     'username': 'Username',
@@ -425,6 +437,7 @@ class _EditProfileState extends State<_EditProfile> {
     setState(() => _saving = true);
     final matric = _matricOf(widget.data, widget.user);
     try {
+      await ConnectivityService.requireInternet();
       await FirebaseFirestore.instance
           .collection('byteChew')
           .doc(widget.user.uid)
@@ -437,7 +450,8 @@ class _EditProfileState extends State<_EditProfile> {
             'matricNumber': ?matric,
             'interests': _selected.toList(),
             'updatedAt': FieldValue.serverTimestamp(),
-          }, SetOptions(merge: true));
+          }, SetOptions(merge: true))
+          .timeout(const Duration(seconds: 15));
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(content: Text('Profile saved successfully.')),
@@ -449,15 +463,27 @@ class _EditProfileState extends State<_EditProfile> {
       if (!mounted) return;
       setState(() => _saving = false);
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Could not save profile: ${error.code}')),
+        SnackBar(
+          content: Text(
+            ConnectivityService.message(
+              error,
+              'Could not save profile: ${error.code}',
+            ),
+          ),
+        ),
       );
     } catch (error) {
       debugPrint('Profile save failed: $error');
       if (!mounted) return;
       setState(() => _saving = false);
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Could not save profile. Please try again.'),
+        SnackBar(
+          content: Text(
+            ConnectivityService.message(
+              error,
+              'Could not save profile. Please try again.',
+            ),
+          ),
         ),
       );
     }
@@ -557,20 +583,20 @@ class _EditProfileState extends State<_EditProfile> {
       padding: const EdgeInsets.fromLTRB(24, 12, 24, 32),
       children: [
         Center(
-            child: Stack(
-              clipBehavior: Clip.none,
-              children: [
-                _avatar(context, _photoUrl, 94),
-                Positioned(
-                  right: 0,
-                  bottom: 0,
-                  child: ProfilePhotoEditButton(
-                    onPhotoUpdated: (url) => setState(() => _photoUrl = url),
-                  ),
+          child: Stack(
+            clipBehavior: Clip.none,
+            children: [
+              _avatar(context, _photoUrl, 94),
+              Positioned(
+                right: 0,
+                bottom: 0,
+                child: ProfilePhotoEditButton(
+                  onPhotoUpdated: (url) => setState(() => _photoUrl = url),
                 ),
-              ],
-            ),
+              ),
+            ],
           ),
+        ),
         const SizedBox(height: 24),
         if (!widget.admin) _field(widget.university ? 'fullName' : 'username'),
         if (widget.university) ...[

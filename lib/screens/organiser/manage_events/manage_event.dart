@@ -1,3 +1,4 @@
+import 'package:event_tracking_app/services/connectivity_service.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
@@ -7,10 +8,16 @@ import '../create_event/create_event.dart';
 
 class ManageEvent extends StatelessWidget {
   const ManageEvent({super.key});
+
   @override
   Widget build(BuildContext context) {
     final colors = context.appColors;
-    final uid = FirebaseAuth.instance.currentUser!.uid;
+    final uid = FirebaseAuth.instance.currentUser?.uid;
+
+    if (uid == null) {
+      return const Scaffold(body: Center(child: Text('Please sign in again.')));
+    }
+
     return Scaffold(
       appBar: AppBar(title: const Text('Event Management')),
       floatingActionButton: FloatingActionButton.extended(
@@ -36,12 +43,15 @@ class ManageEvent extends StatelessWidget {
             if (snapshot.hasError) {
               return Center(child: Text('${snapshot.error}'));
             }
+
             if (!snapshot.hasData) {
               return const Center(child: CircularProgressIndicator());
             }
+
             if (snapshot.data!.docs.isEmpty) {
               return const Center(child: Text('No events yet'));
             }
+
             return ListView(
               padding: const EdgeInsets.fromLTRB(20, 20, 20, 100),
               children: [
@@ -100,17 +110,44 @@ class ManageEvent extends StatelessWidget {
                                         ],
                                       ),
                                     );
-                                    if (yes == true) {
+
+                                    if (yes == true && context.mounted) {
                                       try {
-                                        await doc.reference.update({
-                                          'status': 'cancelled',
-                                          'registrationOpen': false,
-                                        });
+                                        await ConnectivityService.requireInternet();
+                                        await FirebaseFirestore.instance
+                                            .runTransaction((tx) async {
+                                              final latest = await tx.get(
+                                                doc.reference,
+                                              );
+
+                                              if (!latest.exists ||
+                                                  latest.data()?['organiserId'] !=
+                                                      uid ||
+                                                  latest.data()?['status'] ==
+                                                      'cancelled') {
+                                                throw StateError(
+                                                  'Event is no longer available for cancellation',
+                                                );
+                                              }
+
+                                              tx.update(doc.reference, {
+                                                'status': 'cancelled',
+                                                'registrationOpen': false,
+                                                'attendeeCount': 0,
+                                              });
+                                            });
                                       } catch (e) {
                                         if (context.mounted) {
                                           ScaffoldMessenger.of(context)
                                               .showSnackBar(
-                                                SnackBar(content: Text('$e')),
+                                                SnackBar(
+                                                  content: Text(
+                                                    ConnectivityService.message(
+                                                      e,
+                                                      '$e',
+                                                    ),
+                                                  ),
+                                                ),
                                               );
                                         }
                                       }

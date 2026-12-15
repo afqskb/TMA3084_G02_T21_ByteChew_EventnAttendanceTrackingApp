@@ -1,3 +1,5 @@
+import 'package:event_tracking_app/services/connectivity_service.dart';
+
 import '../../../services/event_expiry.dart';
 
 import 'package:material_ui/material_ui.dart';
@@ -5,6 +7,8 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_storage/firebase_storage.dart';
 import 'package:image_picker/image_picker.dart';
+import 'package:flutter_map/flutter_map.dart';
+import 'package:latlong2/latlong.dart';
 
 import '../../../shared/app_themes.dart';
 
@@ -16,6 +20,54 @@ class CreateEvent extends StatefulWidget {
 }
 
 class _CreateEventState extends State<CreateEvent> {
+  static const _eventCategoryOptions = <String>[
+    'Cultural',
+    'Technology',
+    'Music',
+    'Academic',
+    'Sports',
+    'Social',
+    'Workshop',
+  ];
+
+  String? _matchingCategory(String raw) {
+    for (final category in _eventCategoryOptions) {
+      if (category.toLowerCase() == raw.trim().toLowerCase()) {
+        return category;
+      }
+    }
+    return null;
+  }
+
+  Widget _categoryField(TextEditingController controller) {
+    return DropdownButtonFormField<String>(
+      initialValue: _matchingCategory(controller.text),
+      isExpanded: true,
+      decoration: const InputDecoration(labelText: 'Category'),
+      hint: const Text('Select a category'),
+      items: _eventCategoryOptions
+          .map(
+            (category) => DropdownMenuItem<String>(
+              value: category,
+              child: Text(category),
+            ),
+          )
+          .toList(),
+      onChanged: busy
+          ? null
+          : (value) {
+              setState(() => controller.text = value ?? '');
+            },
+      validator: (value) {
+        if (value == null || !_eventCategoryOptions.contains(value)) {
+          return 'Select a category';
+        }
+        return null;
+      },
+      onSaved: (value) => controller.text = value ?? '',
+    );
+  }
+
   final form = GlobalKey<FormState>();
   late final fields = {
     for (final key in [
@@ -100,6 +152,82 @@ class _CreateEventState extends State<CreateEvent> {
     field.didChange(picked);
   }
 
+  LatLng? _existingPoint() {
+    final p = widget.event?['location'];
+    if (p is GeoPoint) return LatLng(p.latitude, p.longitude);
+    final a = widget.event?['latitude'];
+    final b = widget.event?['longitude'];
+    if (a is num && b is num && a.abs() <= 90 && b.abs() <= 180) {
+      return LatLng(a.toDouble(), b.toDouble());
+    }
+    return null;
+  }
+
+  late LatLng? _venuePoint = _existingPoint();
+
+  Future<void> _pickVenue() async {
+    var candidate = _venuePoint;
+    final result = await showDialog<LatLng>(
+      context: context,
+      builder: (dialogContext) => StatefulBuilder(
+        builder: (context, update) => AlertDialog(
+          title: const Text('Select event location'),
+          content: SizedBox(
+            width: 340,
+            height: 350,
+            child: Column(
+              children: [
+                const Text('Tap the actual venue on the map.'),
+                const SizedBox(height: 8),
+                Expanded(
+                  child: FlutterMap(
+                    options: MapOptions(
+                      initialCenter: candidate ?? const LatLng(1.465, 110.428),
+                      initialZoom: 16,
+                      onTap: (_, point) => update(() => candidate = point),
+                    ),
+                    children: [
+                      TileLayer(
+                        urlTemplate:
+                            'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
+                        userAgentPackageName: 'com.bytechew.event_tracking_app',
+                      ),
+                      if (candidate != null)
+                        MarkerLayer(
+                          markers: [
+                            Marker(
+                              point: candidate!,
+                              width: 48,
+                              height: 48,
+                              child: const Icon(Icons.location_on, size: 40),
+                            ),
+                          ],
+                        ),
+                    ],
+                  ),
+                ),
+                const Text('© OpenStreetMap contributors'),
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dialogContext),
+              child: const Text('Cancel'),
+            ),
+            TextButton(
+              onPressed: candidate == null
+                  ? null
+                  : () => Navigator.pop(dialogContext, candidate),
+              child: const Text('Confirm location'),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (mounted && result != null) setState(() => _venuePoint = result);
+  }
+
   late String audience = widget.event?['visibility']?.toString() ?? 'public';
   XFile? poster;
   bool busy = false;
@@ -113,6 +241,13 @@ class _CreateEventState extends State<CreateEvent> {
 
   Future<void> save() async {
     if (!form.currentState!.validate()) return;
+    form.currentState!.save();
+    if (_venuePoint == null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Select the event location on the map.')),
+      );
+      return;
+    }
     final start = malaysiaInstant(selectedDate!, selectedTime!);
     final end = malaysiaInstant(endDate!, endTime!);
     if (!end.isAfter(start) || !end.isAfter(DateTime.now())) {
@@ -127,10 +262,16 @@ class _CreateEventState extends State<CreateEvent> {
     }
     setState(() => busy = true);
     try {
+      await ConnectivityService.requireInternet();
       final user = FirebaseAuth.instance.currentUser!;
       final db = FirebaseFirestore.instance;
-      final profile = (await db.collection('byteChew').doc(user.uid).get())
-          .data()!;
+      final profile =
+          (await db
+                  .collection('byteChew')
+                  .doc(user.uid)
+                  .get(const GetOptions(source: Source.server))
+                  .timeout(const Duration(seconds: 15)))
+              .data()!;
       if (profile['role'] != 'organizer') {
         throw StateError('Organiser account required');
       }
@@ -150,13 +291,18 @@ class _CreateEventState extends State<CreateEvent> {
           bytes,
           SettableMetadata(contentType: poster!.mimeType ?? 'image/jpeg'),
         );
-        url = await storage.getDownloadURL();
+        url = await storage.getDownloadURL().timeout(
+          const Duration(seconds: 15),
+        );
       }
       final data = <String, dynamic>{
         for (final entry in fields.entries) entry.key: entry.value.text.trim(),
         'date':
             '${dateText(selectedDate!)} ${selectedTime!.hour.toString().padLeft(2, '0')}:${selectedTime!.minute.toString().padLeft(2, '0')}',
         'endDate': Timestamp.fromDate(end),
+        'location': GeoPoint(_venuePoint!.latitude, _venuePoint!.longitude),
+        'latitude': _venuePoint!.latitude,
+        'longitude': _venuePoint!.longitude,
         'capacity': int.parse(fields['capacity']!.text),
         'fee': double.parse(fields['fee']!.text),
         'visibility': audience,
@@ -169,7 +315,9 @@ class _CreateEventState extends State<CreateEvent> {
         'updatedAt': FieldValue.serverTimestamp(),
       };
       if (widget.event == null) {
-        await ref.set({...data, 'attendeeCount': 0});
+        await ref
+            .set({...data, 'attendeeCount': 0})
+            .timeout(const Duration(seconds: 20));
       } else {
         await db.runTransaction((tx) async {
           final old = await tx.get(ref);
@@ -221,8 +369,9 @@ class _CreateEventState extends State<CreateEvent> {
       }
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context)
-            .showSnackBar(SnackBar(content: Text('$e')));
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(ConnectivityService.message(e, '$e'))),
+        );
       }
     } finally {
       if (mounted) setState(() => busy = false);
@@ -391,36 +540,53 @@ class _CreateEventState extends State<CreateEvent> {
                 ],
                 Padding(
                   padding: const EdgeInsets.only(top: 14),
-                  child: TextFormField(
-                    controller: entry.value,
-                    enabled: !busy,
-                    decoration: InputDecoration(
-                      labelText: const {
-                        'title': 'Event title',
-                        'description': 'Description',
-                        'category': 'Category',
-                        'locationName': 'Location',
-                        'capacity': 'Capacity',
-                        'fee': 'Fee (RM)',
-                      }[entry.key],
-                    ),
-                    maxLines: entry.key == 'description' ? 3 : 1,
-                    validator: (v) {
-                      if (v == null || v.trim().isEmpty) return 'Required';
-                      if (entry.key == 'capacity' &&
-                          (int.tryParse(v) ?? 0) <= 0) {
-                        return 'Enter a positive capacity';
-                      }
-                      if (entry.key == 'fee' &&
-                          (double.tryParse(v) == null ||
-                              !double.parse(v).isFinite ||
-                              double.parse(v) < 0)) {
-                        return 'Enter a valid fee';
-                      }
-                      return null;
-                    },
-                  ),
+                  child: entry.key == 'category'
+                      ? _categoryField(entry.value)
+                      : TextFormField(
+                          controller: entry.value,
+                          enabled: !busy,
+                          decoration: InputDecoration(
+                            labelText: const {
+                              'title': 'Event title',
+                              'description': 'Description',
+                              'category': 'Category',
+                              'locationName': 'Location',
+                              'capacity': 'Capacity',
+                              'fee': 'Fee (RM)',
+                            }[entry.key],
+                          ),
+                          maxLines: entry.key == 'description' ? 3 : 1,
+                          validator: (v) {
+                            if (v == null || v.trim().isEmpty) {
+                              return 'Required';
+                            }
+                            if (entry.key == 'capacity' &&
+                                (int.tryParse(v) ?? 0) <= 0) {
+                              return 'Enter a positive capacity';
+                            }
+                            if (entry.key == 'fee' &&
+                                (double.tryParse(v) == null ||
+                                    !double.parse(v).isFinite ||
+                                    double.parse(v) < 0)) {
+                              return 'Enter a valid fee';
+                            }
+                            return null;
+                          },
+                        ),
                 ),
+                if (entry.key == 'locationName')
+                  Padding(
+                    padding: const EdgeInsets.only(top: 8),
+                    child: OutlinedButton.icon(
+                      onPressed: busy ? null : _pickVenue,
+                      icon: const Icon(Icons.location_on_outlined),
+                      label: Text(
+                        _venuePoint == null
+                            ? 'Select location on map'
+                            : 'Change selected map location',
+                      ),
+                    ),
+                  ),
               ],
               const SizedBox(height: 16),
               const Text('Audience'),

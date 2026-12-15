@@ -28,13 +28,19 @@ class _CampusMapState extends State<CampusMap> {
   @override
   void initState() {
     super.initState();
-    _timer = Timer.periodic(const Duration(seconds: 5), (_) {
+    Attendance.instance.addListener(_refresh);
+    _timer = Timer.periodic(const Duration(minutes: 1), (_) {
       if (mounted) setState(() {});
     });
   }
 
+  void _refresh() {
+    if (mounted) setState(() {});
+  }
+
   @override
   void dispose() {
+    Attendance.instance.removeListener(_refresh);
     _timer?.cancel();
     _map.dispose();
     super.dispose();
@@ -51,7 +57,13 @@ class _CampusMapState extends State<CampusMap> {
   }
 
   bool _available(Map<String, dynamic> e) {
-    final university = ['student', 'organizer'].contains(widget.userRole);
+    final university = [
+      'student',
+      'organizer',
+      'organiser',
+      'staff',
+      'admin',
+    ].contains(widget.userRole.trim().toLowerCase());
     return e['status'] == 'published' &&
         !hasEventEnded(e) &&
         (e['visibility'] == 'public' ||
@@ -66,9 +78,9 @@ class _CampusMapState extends State<CampusMap> {
   }
 
   Future<void> _go(Map<String, dynamic> e) async {
-    // Demo coordinates are not verified, so navigate by venue name instead.
-    final p = e['location'];
-    final destination = p is GeoPoint
+    // Use the saved map point when available.
+    final p = _point(e);
+    final destination = p != null
         ? '${p.latitude},${p.longitude}'
         : '${e['locationName']}, UNIMAS, Kota Samarahan, Malaysia';
     try {
@@ -99,10 +111,10 @@ class _CampusMapState extends State<CampusMap> {
     final scheme = theme.colorScheme;
     final colors = context.appColors;
 
-    final events = [
-      ...Attendance.instance.remoteEvents,
-    ].where((e) => _available(Map<String, dynamic>.from(e))).toList();
-    final groups = <LatLng, List>{};
+    final events = [...Attendance.instance.remoteEvents]
+        .where((e) => _available(Map<String, dynamic>.from(e)))
+        .toList();
+    final groups = <LatLng, List<Map<String, dynamic>>>{};
     for (final e in events) {
       groups.putIfAbsent(_point(e)!, () => []).add(e);
     }
@@ -264,9 +276,13 @@ class _CampusMapState extends State<CampusMap> {
                             bottom: 48,
                             child: Column(
                               children: [
-                                _control(Icons.add, () => _zoom(1)),
+                                _control(Icons.add, () => _zoom(1), 'Zoom in'),
                                 const SizedBox(height: 8),
-                                _control(Icons.remove, () => _zoom(-1)),
+                                _control(
+                                  Icons.remove,
+                                  () => _zoom(-1),
+                                  'Zoom out',
+                                ),
                               ],
                             ),
                           ),
@@ -280,7 +296,7 @@ class _CampusMapState extends State<CampusMap> {
                                 borderRadius: BorderRadius.circular(12),
                               ),
                               child: Text(
-                                '${events.length} available events · demo pins',
+                                '${events.length} mapped events',
                                 style: TextStyle(
                                   color: scheme.onSurface,
                                   fontSize: 12,
@@ -306,19 +322,20 @@ class _CampusMapState extends State<CampusMap> {
     );
   }
 
-  Widget _control(IconData icon, VoidCallback action) {
+  Widget _control(IconData icon, VoidCallback action, String tooltip) {
     final scheme = Theme.of(context).colorScheme;
     return Material(
       color: context.appColors.panelAlt,
       shape: CircleBorder(side: BorderSide(color: scheme.primary)),
       child: IconButton(
         onPressed: action,
+        tooltip: tooltip,
         icon: Icon(icon, color: scheme.onSurface),
       ),
     );
   }
 
-  Widget _popup(Map<String, dynamic> e, List sameVenue) {
+  Widget _popup(Map<String, dynamic> e, List<Map<String, dynamic>> sameVenue) {
     final scheme = Theme.of(context).colorScheme;
     final colors = context.appColors;
     final muted = scheme.onSurfaceVariant;

@@ -1,3 +1,5 @@
+import 'package:event_tracking_app/services/connectivity_service.dart';
+
 import 'dart:async';
 
 import 'package:cloud_firestore/cloud_firestore.dart';
@@ -40,24 +42,27 @@ String _nameOf(Map<String, dynamic> d) {
 
 String _titleCase(String s) => s
     .split(' ')
-    .map((w) => w.isEmpty ? w : w[0].toUpperCase() + w.substring(1).toLowerCase())
+    .map(
+      (w) => w.isEmpty ? w : w[0].toUpperCase() + w.substring(1).toLowerCase(),
+    )
     .join(' ');
 
-Widget _avatar(BuildContext context, String? photo, double size) => CircleAvatar(
-  radius: size / 2,
-  backgroundColor: _blue,
-  child: CircleAvatar(
-    radius: size / 2 - 2,
-    backgroundColor: context.appColors.panelAlt,
-    foregroundImage: photo != null && photo.isNotEmpty
-        ? NetworkImage(photo)
-        : null,
-    onForegroundImageError: photo != null && photo.isNotEmpty
-        ? (_, _) {}
-        : null,
-    child: Icon(Icons.person_outline, size: size * .6),
-  ),
-);
+Widget _avatar(BuildContext context, String? photo, double size) =>
+    CircleAvatar(
+      radius: size / 2,
+      backgroundColor: _blue,
+      child: CircleAvatar(
+        radius: size / 2 - 2,
+        backgroundColor: context.appColors.panelAlt,
+        foregroundImage: photo != null && photo.isNotEmpty
+            ? NetworkImage(photo)
+            : null,
+        onForegroundImageError: photo != null && photo.isNotEmpty
+            ? (_, _) {}
+            : null,
+        child: Icon(Icons.person_outline, size: size * .6),
+      ),
+    );
 
 class UserManagement extends StatefulWidget {
   const UserManagement({super.key});
@@ -138,7 +143,9 @@ class _UserManagementState extends State<UserManagement> {
       if (!mounted || token != _token) return;
       setState(() {
         _loading = false;
-        _error = e.code == 'permission-denied'
+        _error = ConnectivityService.isNetwork(e)
+            ? ConnectivityService.offline
+            : e.code == 'permission-denied'
             ? 'You do not have permission to view users.'
             : 'Could not load users (${e.code}).';
       });
@@ -191,9 +198,10 @@ class _UserManagementState extends State<UserManagement> {
     final byId = {for (final d in results.expand((x) => x)) d.id: d};
     if (byId.isEmpty && failed) throw StateError('search-failed');
     return byId.values.toList()..sort(
-      (a, b) => _nameOf(a.data()).toLowerCase().compareTo(
-        _nameOf(b.data()).toLowerCase(),
-      ),
+      (a, b) =>
+          _nameOf(a.data())
+              .toLowerCase()
+              .compareTo(_nameOf(b.data()).toLowerCase()),
     );
   }
 
@@ -212,7 +220,9 @@ class _UserManagementState extends State<UserManagement> {
   // Role editing
   // ---------------------------------------------------------------------------
 
-  Future<void> _openUser(QueryDocumentSnapshot<Map<String, dynamic>> doc) async {
+  Future<void> _openUser(
+    QueryDocumentSnapshot<Map<String, dynamic>> doc,
+  ) async {
     final data = doc.data();
     final current = data['role']?.toString() ?? 'public';
     final isSelf = doc.id == FirebaseAuth.instance.currentUser?.uid;
@@ -255,20 +265,21 @@ class _UserManagementState extends State<UserManagement> {
 
     final messenger = ScaffoldMessenger.of(context);
     try {
-      await doc.reference.update({
-        'role': newRole,
-        'roleUpdatedAt': FieldValue.serverTimestamp(),
-        'roleUpdatedBy': FirebaseAuth.instance.currentUser?.uid,
-      });
+      await ConnectivityService.requireInternet();
+      await doc.reference
+          .update({
+            'role': newRole,
+            'roleUpdatedAt': FieldValue.serverTimestamp(),
+            'roleUpdatedBy': FirebaseAuth.instance.currentUser?.uid,
+          })
+          .timeout(const Duration(seconds: 15));
       if (!mounted) return;
       // The user no longer belongs to this tab.
       setState(() => _users = _users.where((u) => u.id != doc.id).toList());
       messenger
         ..hideCurrentSnackBar()
         ..showSnackBar(
-          SnackBar(
-            content: Text('$name is now ${profileRoleLabel(newRole)}.'),
-          ),
+          SnackBar(content: Text('$name is now ${profileRoleLabel(newRole)}.')),
         );
     } on FirebaseException catch (e) {
       debugPrint('Role update failed: ${e.code}: ${e.message}');
@@ -284,7 +295,14 @@ class _UserManagementState extends State<UserManagement> {
     } catch (e) {
       debugPrint('Role update failed: $e');
       messenger.showSnackBar(
-        const SnackBar(content: Text('Could not change role. Please try again.')),
+        SnackBar(
+          content: Text(
+            ConnectivityService.message(
+              e,
+              'Could not change role. Please try again.',
+            ),
+          ),
+        ),
       );
     }
   }
@@ -316,7 +334,10 @@ class _UserManagementState extends State<UserManagement> {
                   children: [
                     const Text(
                       'Manage Users',
-                      style: TextStyle(fontSize: 24, fontWeight: FontWeight.w500),
+                      style: TextStyle(
+                        fontSize: 24,
+                        fontWeight: FontWeight.w500,
+                      ),
                     ),
                     Align(
                       alignment: Alignment.centerLeft,
@@ -530,7 +551,9 @@ class _UserSheetState extends State<_UserSheet> {
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Center(child: _avatar(context, widget.data['photoURL']?.toString(), 80)),
+          Center(
+            child: _avatar(context, widget.data['photoURL']?.toString(), 80),
+          ),
           const SizedBox(height: 10),
           Text(
             _nameOf(widget.data),

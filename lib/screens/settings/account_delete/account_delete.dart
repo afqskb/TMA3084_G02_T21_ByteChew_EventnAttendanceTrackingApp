@@ -39,10 +39,10 @@ class AccountDeletionHelper {
 
     if (confirmed != true || !context.mounted) {
       return;
-      }
+    }
 
     final user = FirebaseAuth.instance.currentUser;
-    
+
     if (user == null) {
       return;
     }
@@ -73,7 +73,7 @@ class AccountDeletionHelper {
         }
       } else {
         if (context.mounted) {
-        _showError(context, e);
+          _showError(context, e);
         }
         return;
       }
@@ -86,7 +86,7 @@ class AccountDeletionHelper {
 
     // 5. Redirect to login screen and clear navigation history
     if (!context.mounted) {
-    return;
+      return;
     }
 
     Navigator.of(context).pushNamedAndRemoveUntil('/login', (route) => false);
@@ -97,7 +97,6 @@ class AccountDeletionHelper {
     BuildContext context,
     Future<void> Function() task,
   ) async {
-
     final navigator = Navigator.of(context, rootNavigator: true);
 
     showDialog(
@@ -137,7 +136,9 @@ class AccountDeletionHelper {
 
     if (providerId == 'password' && user.email != null) {
       final password = await _showPasswordPrompt(context);
-      if (password == null || password.isEmpty || !context.mounted) {return false;}
+      if (password == null || password.isEmpty || !context.mounted) {
+        return false;
+      }
 
       final cred = EmailAuthProvider.credential(
         email: user.email!,
@@ -170,7 +171,9 @@ class AccountDeletionHelper {
         content: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            const Text('Please enter your password to confirm account deletion.'),
+            const Text(
+              'Please enter your password to confirm account deletion.',
+            ),
             const SizedBox(height: 12),
             TextField(
               controller: controller,

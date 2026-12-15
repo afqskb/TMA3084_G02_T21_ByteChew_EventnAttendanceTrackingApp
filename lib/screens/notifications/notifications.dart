@@ -1,4 +1,8 @@
+import 'dart:async';
+
 import 'package:material_ui/material_ui.dart';
+import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:firebase_auth/firebase_auth.dart';
 
 import '../../services/attendance.dart';
 import '../../services/event_expiry.dart';
@@ -13,22 +17,53 @@ class NotificationsScreen extends StatefulWidget {
 }
 
 class _NotificationsScreenState extends State<NotificationsScreen> {
-  final _readKeys = <String>{};
+  late final Stream<QuerySnapshot<Map<String, dynamic>>> _notificationsStream;
+  late final String? _notificationUid;
+  Timer? _countdownTimer;
 
   @override
   void initState() {
     super.initState();
-    Attendance.instance.addListener(_refresh);
+
+    _notificationUid = FirebaseAuth.instance.currentUser?.uid;
+
+    _notificationsStream = Attendance.instance.notificationsStream;
+
+    Attendance.instance.addListener(_attendanceChanged);
+    _countdownTimer = Timer.periodic(
+      const Duration(seconds: 15),
+      (_) => _attendanceChanged(),
+    );
   }
 
-  void _refresh() {
-    if (mounted) setState(() {});
+  void _attendanceChanged() {
+    if (mounted) {
+      setState(() {});
+    }
   }
 
   @override
   void dispose() {
-    Attendance.instance.removeListener(_refresh);
+    _countdownTimer?.cancel();
+    Attendance.instance.removeListener(_attendanceChanged);
     super.dispose();
+  }
+
+  String _countdownMessage(DateTime? start, String fallback) {
+    if (start == null) return fallback;
+    final remaining = start.difference(DateTime.now());
+    if (remaining <= Duration.zero) return 'Your event has started!';
+    final seconds = remaining.inMilliseconds / 1000;
+    if (seconds >= 86400) {
+      final days = (seconds / 86400).ceil();
+      return '$days ${days == 1 ? 'day' : 'days'} until your event starts!';
+    }
+    if (seconds >= 3600) {
+      final hours = (seconds / 3600).floor();
+      return '$hours ${hours == 1 ? 'hour' : 'hours'} until your event starts!';
+    }
+    final minutes = (seconds / 60).ceil();
+    return '$minutes ${minutes == 1 ? 'minute' : 'minutes'} until your event starts!';
   }
 
   String _relativeFrom(DateTime? time, {DateTime? fallbackStart}) {
@@ -40,84 +75,49 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
       if (diff.inDays == 1) return 'Yesterday';
       return '${diff.inDays}d ago';
     }
+
     if (fallbackStart == null) return 'Upcoming';
+
     final reminderTime = fallbackStart.subtract(const Duration(days: 7));
     final diff = DateTime.now().difference(reminderTime);
+
     if (diff.isNegative) {
       final untilStart = fallbackStart.difference(DateTime.now());
+
       if (untilStart.inDays >= 1) return 'In ${untilStart.inDays}d';
       if (untilStart.inHours >= 1) return 'In ${untilStart.inHours}h';
+
       return 'Soon';
     }
+
     if (diff.inMinutes < 60) return '${diff.inMinutes.clamp(1, 59)}m ago';
     if (diff.inHours < 24) return '${diff.inHours}h ago';
     if (diff.inDays == 1) return 'Yesterday';
+
     return '${diff.inDays}d ago';
   }
 
-  bool _isNew(DateTime? time, {DateTime? fallbackStart}) {
-    if (time != null) {
-      return DateTime.now().difference(time).inHours < 24;
+  DateTime? _getTimestamp(dynamic raw) {
+    if (raw is Timestamp) {
+      return raw.toDate();
     }
-    if (fallbackStart == null) return true;
-    final reminderTime = fallbackStart.subtract(const Duration(days: 7));
-    final diff = DateTime.now().difference(reminderTime);
-    return diff.isNegative || diff.inHours < 24;
+
+    if (raw is DateTime) {
+      return raw;
+    }
+
+    return null;
   }
 
   @override
   Widget build(BuildContext context) {
+    if (_notificationUid == null ||
+        FirebaseAuth.instance.currentUser?.uid != _notificationUid) {
+      return const Scaffold(body: SizedBox.shrink());
+    }
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
     final colors = context.appColors;
-
-    final entries = <_NotificationEntry>[];
-    for (final rawAlert in Attendance.instance.bookingAlerts) {
-      final alert = rawAlert as EventNotificationItem;
-      entries.add(
-        _NotificationEntry(
-          key: alert.id,
-          event: Map<String, dynamic>.from(alert.event),
-          message: alert.message,
-          isUpdateAlert: true,
-          timestamp: alert.timestamp,
-        ),
-      );
-    }
-    for (final rawAlert in Attendance.instance.organiserChangeAlerts) {
-      final alert = rawAlert as EventNotificationItem;
-      entries.add(
-        _NotificationEntry(
-          key: alert.id,
-          event: Map<String, dynamic>.from(alert.event),
-          message: alert.message,
-          isUpdateAlert: true,
-          timestamp: alert.timestamp,
-        ),
-      );
-    }
-    for (final raw in Attendance.instance.upcomingWeekReminders) {
-      final event = Map<String, dynamic>.from(raw as Map);
-      entries.add(
-        _NotificationEntry(
-          key: 'reminder_${event['id']}',
-          event: Attendance.instance.current(event),
-          message: 'will happen soon!',
-          isUpdateAlert: false,
-          timestamp: null,
-        ),
-      );
-    }
-
-    final newItems = <_NotificationEntry>[];
-    final earlierItems = <_NotificationEntry>[];
-    for (final item in entries) {
-      if (_isNew(item.timestamp, fallbackStart: parseEventDate(item.event['date']))) {
-        newItems.add(item);
-      } else {
-        earlierItems.add(item);
-      }
-    }
 
     return Scaffold(
       backgroundColor: theme.scaffoldBackgroundColor,
@@ -160,9 +160,75 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
                   ],
                 ),
               ),
+
               Expanded(
-                child: entries.isEmpty
-                    ? Center(
+                child: StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
+                  stream: _notificationsStream,
+                  builder: (context, snapshot) {
+                    if (snapshot.hasError) {
+                      return Center(
+                        child: Padding(
+                          padding: const EdgeInsets.all(24),
+                          child: Text(
+                            'Unable to load notifications. Please try again.',
+                            textAlign: TextAlign.center,
+                            style: TextStyle(color: scheme.onSurfaceVariant),
+                          ),
+                        ),
+                      );
+                    }
+
+                    if (snapshot.connectionState == ConnectionState.waiting &&
+                        !snapshot.hasData) {
+                      return Center(
+                        child: CircularProgressIndicator(color: scheme.primary),
+                      );
+                    }
+
+                    final entries = <_NotificationEntry>[];
+
+                    for (final doc in snapshot.data?.docs ?? []) {
+                      final data = doc.data();
+
+                      final rawEvent = data['event'];
+
+                      if (rawEvent is! Map) continue;
+
+                      final event = Map<String, dynamic>.from(rawEvent);
+
+                      event['id'] ??= data['eventId'];
+
+                      if (!Attendance.instance.shouldShowNotification(
+                        doc.id,
+                        data,
+                      )) {
+                        continue;
+                      }
+
+                      entries.add(
+                        _NotificationEntry(
+                          key: doc.id,
+                          event: doc.id.startsWith('fr17_reminder_')
+                              ? Attendance.instance.current(event)
+                              : event,
+                          message: data['message']?.toString() ?? '',
+                          isUpdateAlert: data['isUpdateAlert'] == true,
+                          timestamp: _getTimestamp(data['timestamp']),
+                          isRead: data['isRead'] == true,
+                        ),
+                      );
+                    }
+
+                    final newItems = entries
+                        .where((item) => !item.isRead)
+                        .toList();
+
+                    final earlierItems = entries
+                        .where((item) => item.isRead)
+                        .toList();
+
+                    if (entries.isEmpty) {
+                      return Center(
                         child: Padding(
                           padding: const EdgeInsets.all(24),
                           child: Text(
@@ -171,39 +237,44 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
                             style: TextStyle(color: scheme.onSurfaceVariant),
                           ),
                         ),
-                      )
-                    : ListView(
-                        padding: const EdgeInsets.fromLTRB(20, 12, 20, 28),
-                        children: [
-                          if (newItems.isNotEmpty) ...[
-                            Text(
-                              'New',
-                              style: TextStyle(
-                                color: scheme.onSurface,
-                                fontSize: 16,
-                                fontWeight: FontWeight.w500,
-                              ),
+                      );
+                    }
+
+                    return ListView(
+                      padding: const EdgeInsets.fromLTRB(20, 12, 20, 28),
+                      children: [
+                        if (newItems.isNotEmpty) ...[
+                          Text(
+                            'New',
+                            style: TextStyle(
+                              color: scheme.onSurface,
+                              fontSize: 16,
+                              fontWeight: FontWeight.w500,
                             ),
-                            const SizedBox(height: 12),
-                            for (final item in newItems)
-                              _notificationCard(context, item, unread: true),
-                            const SizedBox(height: 16),
-                          ],
-                          if (earlierItems.isNotEmpty) ...[
-                            Text(
-                              'Earlier',
-                              style: TextStyle(
-                                color: scheme.onSurface,
-                                fontSize: 16,
-                                fontWeight: FontWeight.w500,
-                              ),
-                            ),
-                            const SizedBox(height: 12),
-                            for (final item in earlierItems)
-                              _notificationCard(context, item, unread: false),
-                          ],
+                          ),
+                          const SizedBox(height: 12),
+                          for (final item in newItems)
+                            _notificationCard(context, item),
+                          const SizedBox(height: 16),
                         ],
-                      ),
+
+                        if (earlierItems.isNotEmpty) ...[
+                          Text(
+                            'Earlier',
+                            style: TextStyle(
+                              color: scheme.onSurface,
+                              fontSize: 16,
+                              fontWeight: FontWeight.w500,
+                            ),
+                          ),
+                          const SizedBox(height: 12),
+                          for (final item in earlierItems)
+                            _notificationCard(context, item),
+                        ],
+                      ],
+                    );
+                  },
+                ),
               ),
             ],
           ),
@@ -212,14 +283,10 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
     );
   }
 
-  Widget _notificationCard(
-    BuildContext context,
-    _NotificationEntry item, {
-    required bool unread,
-  }) {
+  Widget _notificationCard(BuildContext context, _NotificationEntry item) {
     final scheme = Theme.of(context).colorScheme;
     final colors = context.appColors;
-    final showDot = unread && !_readKeys.contains(item.key);
+    final showDot = !item.isRead;
     final start = parseEventDate(item.event['date']);
 
     return Padding(
@@ -239,7 +306,35 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
           child: InkWell(
             borderRadius: BorderRadius.circular(24),
             onTap: () async {
-              setState(() => _readKeys.add(item.key));
+              if (_notificationUid == null ||
+                  FirebaseAuth.instance.currentUser?.uid != _notificationUid) {
+                return;
+              }
+              if (!item.isRead) {
+                final success = await Attendance.instance.markNotificationRead(
+                  item.key,
+                );
+
+                if (!context.mounted) return;
+
+                if (!success) {
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    const SnackBar(
+                      content: Text(
+                        'Unable to mark notification as read. Please try again.',
+                      ),
+                    ),
+                  );
+
+                  return;
+                }
+              }
+
+              if (!context.mounted ||
+                  FirebaseAuth.instance.currentUser?.uid != _notificationUid) {
+                return;
+              }
+
               await Navigator.push(
                 context,
                 MaterialPageRoute<void>(
@@ -248,7 +343,6 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
                   ),
                 ),
               );
-              if (mounted) setState(() {});
             },
             child: Padding(
               padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
@@ -269,7 +363,9 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
                       size: 24,
                     ),
                   ),
+
                   const SizedBox(width: 14),
+
                   Expanded(
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
@@ -286,7 +382,10 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
                               ),
                             ),
                             Text(
-                              _relativeFrom(item.timestamp, fallbackStart: start),
+                              _relativeFrom(
+                                item.timestamp,
+                                fallbackStart: start,
+                              ),
                               style: TextStyle(
                                 color: scheme.onSurfaceVariant,
                                 fontSize: 12,
@@ -294,7 +393,9 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
                             ),
                           ],
                         ),
+
                         const SizedBox(height: 4),
+
                         Text(
                           '${item.event['title'] ?? ''}'.toUpperCase(),
                           maxLines: 1,
@@ -305,9 +406,13 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
                             fontWeight: FontWeight.w600,
                           ),
                         ),
+
                         const SizedBox(height: 2),
+
                         Text(
-                          item.message,
+                          item.key.startsWith('fr17_reminder_')
+                              ? _countdownMessage(start, item.message)
+                              : item.message,
                           style: TextStyle(
                             color: scheme.onSurfaceVariant,
                             fontSize: 14,
@@ -316,6 +421,7 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
                       ],
                     ),
                   ),
+
                   if (showDot) ...[
                     const SizedBox(width: 10),
                     CircleAvatar(
@@ -340,6 +446,7 @@ class _NotificationEntry {
     required this.message,
     required this.isUpdateAlert,
     required this.timestamp,
+    required this.isRead,
   });
 
   final String key;
@@ -347,4 +454,5 @@ class _NotificationEntry {
   final String message;
   final bool isUpdateAlert;
   final DateTime? timestamp;
+  final bool isRead;
 }
