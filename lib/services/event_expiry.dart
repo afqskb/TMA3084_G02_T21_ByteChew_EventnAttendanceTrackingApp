@@ -17,3 +17,11 @@ bool hasEventEnded(Map<String, dynamic> event) {
   final end = parseEventDate(event['endDate']);
   return end != null && !DateTime.now().isBefore(end);
 }
+
+bool isActiveEvent(Map<String, dynamic> event) {
+  final status = (event['status'] ?? '').toString().trim().toLowerCase();
+  return status == 'published' &&
+      event['cancelled'] != true &&
+      event['isCancelled'] != true &&
+      !hasEventEnded(event);
+}

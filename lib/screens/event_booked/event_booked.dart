@@ -5,8 +5,30 @@ import 'package:event_tracking_app/shared/app_themes.dart';
 import '../../services/attendance.dart';
 import '../event_details/event_details.dart';
 
-class EventJoined extends StatelessWidget {
+class EventJoined extends StatefulWidget {
   const EventJoined({super.key});
+
+  @override
+  State<EventJoined> createState() => _EventJoinedState();
+}
+
+class _EventJoinedState extends State<EventJoined> {
+  final _pending = <String>{};
+
+  Future<void> _cancel(Map<String, dynamic> event) async {
+    final id = event['id'].toString();
+    if (_pending.contains(id)) return;
+    setState(() => _pending.add(id));
+    try {
+      await Attendance.instance.change(
+        context,
+        event,
+        immediateCancellation: true,
+      );
+    } finally {
+      if (mounted) setState(() => _pending.remove(id));
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -89,6 +111,7 @@ class EventJoined extends StatelessWidget {
                         final venue =
                             event['locationName']?.toString() ?? 'Venue TBA';
 
+                        final busy = _pending.contains(event['id'].toString());
                         return Material(
                           color: Colors.transparent,
                           child: Ink(
@@ -101,86 +124,148 @@ class EventJoined extends StatelessWidget {
                                 colors: [colors.cardTop, colors.cardBottom],
                               ),
                             ),
-                            child: InkWell(
-                              borderRadius: BorderRadius.circular(24),
-                              onTap: () => Navigator.push(
-                                context,
-                                MaterialPageRoute<void>(
-                                  builder: (_) => EventDetails(event: event),
-                                ),
-                              ),
-                              child: Padding(
-                                padding: const EdgeInsets.all(14),
-                                child: Row(
-                                  children: [
-                                    ClipRRect(
-                                      borderRadius: BorderRadius.circular(16),
-                                      child: SizedBox(
-                                        width: 72,
-                                        height: 72,
-                                        child: poster.isEmpty
-                                            ? Container(
-                                                color: colors.panelAlt,
-                                                child: Icon(
-                                                  Icons.event,
-                                                  color: colors.accentText,
-                                                ),
-                                              )
-                                            : Image.network(
-                                                poster,
-                                                fit: BoxFit.cover,
-                                                errorBuilder: (_, _, _) =>
-                                                    Container(
-                                                      color: colors.panelAlt,
-                                                      child: Icon(
-                                                        Icons.event,
-                                                        color:
-                                                            colors.accentText,
-                                                      ),
+                            child: Padding(
+                              padding: const EdgeInsets.all(14),
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.stretch,
+                                children: [
+                                  InkWell(
+                                    borderRadius: BorderRadius.circular(24),
+                                    onTap: () => Navigator.push(
+                                      context,
+                                      MaterialPageRoute<void>(
+                                        builder: (_) =>
+                                            EventDetails(event: event),
+                                      ),
+                                    ),
+                                    child: Row(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
+                                      children: [
+                                        ClipRRect(
+                                          borderRadius: BorderRadius.circular(
+                                            16,
+                                          ),
+                                          child: SizedBox(
+                                            width: 88,
+                                            height: 88,
+                                            child: poster.isEmpty
+                                                ? Container(
+                                                    color: colors.panelAlt,
+                                                    child: Icon(
+                                                      Icons.event,
+                                                      color: colors.accentText,
                                                     ),
+                                                  )
+                                                : Image.network(
+                                                    poster,
+                                                    fit: BoxFit.cover,
+                                                    errorBuilder: (_, _, _) =>
+                                                        Container(
+                                                          color:
+                                                              colors.panelAlt,
+                                                          child: Icon(
+                                                            Icons.event,
+                                                            color: colors
+                                                                .accentText,
+                                                          ),
+                                                        ),
+                                                  ),
+                                          ),
+                                        ),
+                                        const SizedBox(width: 14),
+                                        Expanded(
+                                          child: Column(
+                                            crossAxisAlignment:
+                                                CrossAxisAlignment.start,
+                                            children: [
+                                              Text(
+                                                event['title']?.toString() ??
+                                                    'Event',
+                                                maxLines: 2,
+                                                overflow: TextOverflow.ellipsis,
+                                                style: TextStyle(
+                                                  color: scheme.onSurface,
+                                                  fontSize: 17,
+                                                  fontWeight: FontWeight.w600,
+                                                ),
                                               ),
+                                              const SizedBox(height: 4),
+                                              Text(
+                                                dateText,
+                                                style: TextStyle(
+                                                  color:
+                                                      scheme.onSurfaceVariant,
+                                                  fontSize: 13,
+                                                ),
+                                              ),
+                                              const SizedBox(height: 2),
+                                              Text(
+                                                venue,
+                                                maxLines: 2,
+                                                overflow: TextOverflow.ellipsis,
+                                                style: TextStyle(
+                                                  color:
+                                                      scheme.onSurfaceVariant,
+                                                  fontSize: 13,
+                                                ),
+                                              ),
+                                              const SizedBox(height: 8),
+                                              Container(
+                                                padding:
+                                                    const EdgeInsets.symmetric(
+                                                      horizontal: 12,
+                                                      vertical: 4,
+                                                    ),
+                                                decoration: BoxDecoration(
+                                                  color: colors.panelAlt,
+                                                  borderRadius:
+                                                      BorderRadius.circular(20),
+                                                  border: Border.all(
+                                                    color: colors.accentText,
+                                                  ),
+                                                ),
+                                                child: Text(
+                                                  'Confirmed',
+                                                  style: TextStyle(
+                                                    color: colors.accentText,
+                                                    fontSize: 12,
+                                                  ),
+                                                ),
+                                              ),
+                                            ],
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                  Divider(color: colors.border),
+                                  SizedBox(
+                                    height: 44,
+                                    child: OutlinedButton(
+                                      style: OutlinedButton.styleFrom(
+                                        foregroundColor: scheme.onSurface,
+                                        side: const BorderSide(
+                                          color: Colors.redAccent,
+                                          width: 1.5,
+                                        ),
+                                        shape: RoundedRectangleBorder(
+                                          borderRadius: BorderRadius.circular(
+                                            24,
+                                          ),
+                                        ),
+                                      ),
+                                      onPressed: busy
+                                          ? null
+                                          : () => _cancel(event),
+                                      child: Text(
+                                        busy
+                                            ? 'Cancelling...'
+                                            : 'Cancel Attendance',
                                       ),
                                     ),
-                                    const SizedBox(width: 14),
-                                    Expanded(
-                                      child: Column(
-                                        crossAxisAlignment:
-                                            CrossAxisAlignment.start,
-                                        children: [
-                                          Text(
-                                            event['title']?.toString() ??
-                                                'Event',
-                                            maxLines: 1,
-                                            overflow: TextOverflow.ellipsis,
-                                            style: TextStyle(
-                                              color: scheme.onSurface,
-                                              fontSize: 17,
-                                              fontWeight: FontWeight.w600,
-                                            ),
-                                          ),
-                                          const SizedBox(height: 4),
-                                          Text(
-                                            dateText,
-                                            style: TextStyle(
-                                              color: scheme.onSurfaceVariant,
-                                              fontSize: 13,
-                                            ),
-                                          ),
-                                          const SizedBox(height: 2),
-                                          Text(
-                                            venue,
-                                            maxLines: 1,
-                                            overflow: TextOverflow.ellipsis,
-                                            style: TextStyle(
-                                              color: scheme.onSurfaceVariant,
-                                              fontSize: 13,
-                                            ),
-                                          ),
-                                        ],
-                                      ),
-                                    ),
-                                  ],
-                                ),
+                                  ),
+                                ],
                               ),
                             ),
                           ),

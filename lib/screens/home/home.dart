@@ -41,16 +41,15 @@ class _HomeState extends State<Home> {
   StreamSubscription<DocumentSnapshot<Map<String, dynamic>>>?
   _profileSubscription;
 
-  List<Map<String, dynamic>> get _visibleEvents =>
-      <Map<String, dynamic>>[...Attendance.instance.remoteEvents]
-          .where(
-            (e) =>
-                e['status'] == 'published' &&
-                !hasEventEnded(e) &&
-                (e['visibility'] == 'public' ||
-                    (e['visibility'] == 'university' && _universityAccess)),
-          )
-          .toList();
+  List<Map<String, dynamic>> get _visibleEvents => Attendance
+      .instance
+      .activeEvents
+      .where(
+        (e) =>
+            (e['visibility'] == 'public' ||
+            (e['visibility'] == 'university' && _universityAccess)),
+      )
+      .toList();
 
   Future<void> _performAISearch() async {
     if (_isSearching || _roleLoading) return;
@@ -159,7 +158,7 @@ class _HomeState extends State<Home> {
     super.initState();
     _notificationUid = FirebaseAuth.instance.currentUser?.uid;
     _notificationsStream = Attendance.instance.notificationsStream;
-    _expiryTimer = Timer.periodic(const Duration(seconds: 5), (_) {
+    _expiryTimer = Timer.periodic(const Duration(seconds: 1), (_) {
       if (mounted) {
         setState(() {});
       }
