@@ -38,8 +38,64 @@ class EventNotificationItem {
 
 // Firestore events use transactions; non-remote events use local bookings.
 class Attendance extends ChangeNotifier {
-  Attendance._() {
-    FirebaseAuth.instance.authStateChanges().listen((user) {
+  @visibleForTesting
+  Attendance.forTesting({
+    Iterable<String> bookedIds = const [],
+    String role = 'student',
+  }) : _testRole = role,
+       _authOverride = null,
+       _firestoreOverride = null,
+       _notificationsOverride = null {
+    _remoteIds.addAll(bookedIds);
+  }
+
+  final String? _testRole;
+  final FirebaseAuth? _authOverride;
+  final FirebaseFirestore? _firestoreOverride;
+  final LocalNotificationService? _notificationsOverride;
+
+  FirebaseAuth get _auth => _authOverride ?? FirebaseAuth.instance;
+  FirebaseFirestore get _firestore =>
+      _firestoreOverride ?? FirebaseFirestore.instance;
+  LocalNotificationService get _notifications =>
+      _notificationsOverride ?? LocalNotificationService.instance;
+
+  Attendance._({
+    FirebaseAuth? auth,
+    FirebaseFirestore? firestore,
+    LocalNotificationService? notifications,
+  }) : _testRole = null,
+       _authOverride = auth,
+       _firestoreOverride = firestore,
+       _notificationsOverride = notifications {
+    _startListening();
+  }
+
+  // Use the same production listeners with in-memory dependencies in tests.
+  @visibleForTesting
+  factory Attendance.withServices({
+    required FirebaseAuth auth,
+    required FirebaseFirestore firestore,
+    required LocalNotificationService notifications,
+  }) => Attendance._(
+    auth: auth,
+    firestore: firestore,
+    notifications: notifications,
+  );
+
+  StreamSubscription<User?>? _authSub;
+
+  @visibleForTesting
+  bool get streamsReady => _eventsReady && _bookingsReady;
+
+  @visibleForTesting
+  Future<void> waitForPendingWork() async {
+    await _eventChangeQueue;
+    await _reminderQueue;
+  }
+
+  void _startListening() {
+    _authSub = _auth.authStateChanges().listen((user) {
       _profileSub?.cancel();
       _eventSub?.cancel();
       _bookingSub?.cancel();
@@ -58,13 +114,13 @@ class Attendance extends ChangeNotifier {
         String? activeRole;
         int eventRevision = 0;
 
-        _profileSub = FirebaseFirestore.instance
+        _profileSub = _firestore
             .collection('byteChew')
             .doc(user.uid)
             .snapshots()
             .listen(
               (profile) {
-                if (FirebaseAuth.instance.currentUser?.uid != user.uid ||
+                if (_auth.currentUser?.uid != user.uid ||
                     generation != _reminderGeneration) {
                   return;
                 }
@@ -88,7 +144,7 @@ class Attendance extends ChangeNotifier {
 
                 notifyListeners();
 
-                Query<Map<String, dynamic>> query = FirebaseFirestore.instance
+                Query<Map<String, dynamic>> query = _firestore
                     .collection('events')
                     .where('status', isEqualTo: 'published');
 
@@ -111,8 +167,7 @@ class Attendance extends ChangeNotifier {
                     .snapshots(includeMetadataChanges: true)
                     .listen(
                       (snap) {
-                        if (FirebaseAuth.instance.currentUser?.uid !=
-                                user.uid ||
+                        if (_auth.currentUser?.uid != user.uid ||
                             generation != _reminderGeneration ||
                             revision != eventRevision) {
                           return;
@@ -151,13 +206,13 @@ class Attendance extends ChangeNotifier {
               },
             );
 
-        _bookingSub = FirebaseFirestore.instance
+        _bookingSub = _firestore
             .collection('byteChew')
             .doc(user.uid)
             .collection('eventBookings')
             .snapshots(includeMetadataChanges: true)
             .listen((snap) {
-              if (FirebaseAuth.instance.currentUser?.uid != user.uid) return;
+              if (_auth.currentUser?.uid != user.uid) return;
               _remoteIds.clear();
               _bookedAt.clear();
 
@@ -182,6 +237,19 @@ class Attendance extends ChangeNotifier {
 
       notifyListeners();
     });
+  }
+
+  @override
+  void dispose() {
+    _reminderGeneration++;
+    _reminderSyncRevision++;
+    _reminderTimer?.cancel();
+    unawaited(_authSub?.cancel());
+    unawaited(_profileSub?.cancel());
+    unawaited(_eventSub?.cancel());
+    unawaited(_bookingSub?.cancel());
+    _clearBookedEventListeners();
+    super.dispose();
   }
 
   StreamSubscription? _eventSub, _bookingSub, _profileSub;
@@ -222,7 +290,7 @@ class Attendance extends ChangeNotifier {
     if (!_supportsLocalNotifications) return;
     _reminderQueue = _reminderQueue.then((_) async {
       try {
-        await LocalNotificationService.instance.cancelOtherAccounts(uid);
+        await _notifications.cancelOtherAccounts(uid);
         _scheduledReminders.clear();
       } catch (e) {
         debugPrint('Reminder cleanup error: $e');
@@ -231,7 +299,7 @@ class Attendance extends ChangeNotifier {
 
     if (uid != null) {
       _reminderTimer = Timer.periodic(const Duration(minutes: 1), (_) {
-        if (FirebaseAuth.instance.currentUser?.uid == uid && _bookingsReady) {
+        if (_auth.currentUser?.uid == uid && _bookingsReady) {
           _syncBookedEventListeners(uid);
 
           for (final item in _alerts.values.toList()) {
@@ -266,7 +334,7 @@ class Attendance extends ChangeNotifier {
 
   // FR-18: Monitor individual confirmed bookings.
   void _syncBookedEventListeners(String uid) {
-    if (FirebaseAuth.instance.currentUser?.uid != uid) {
+    if (_auth.currentUser?.uid != uid) {
       return;
     }
 
@@ -289,13 +357,13 @@ class Attendance extends ChangeNotifier {
         continue;
       }
 
-      _bookedEventSubs[id] = FirebaseFirestore.instance
+      _bookedEventSubs[id] = _firestore
           .collection('events')
           .doc(id)
           .snapshots(includeMetadataChanges: true)
           .listen(
             (snapshot) {
-              if (FirebaseAuth.instance.currentUser?.uid != uid ||
+              if (_auth.currentUser?.uid != uid ||
                   generation != _reminderGeneration ||
                   !_remoteIds.contains(id)) {
                 return;
@@ -345,9 +413,7 @@ class Attendance extends ChangeNotifier {
                   try {
                     final reminderId = '${uid}_$id';
 
-                    await LocalNotificationService.instance.cancelReminder(
-                      reminderId,
-                    );
+                    await _notifications.cancelReminder(reminderId);
 
                     _scheduledReminders.remove(reminderId);
                   } catch (e) {
@@ -380,7 +446,7 @@ class Attendance extends ChangeNotifier {
             onError: (Object e) {
               debugPrint('Booked event monitoring error: $id: $e');
 
-              if (FirebaseAuth.instance.currentUser?.uid == uid &&
+              if (_auth.currentUser?.uid == uid &&
                   generation == _reminderGeneration) {
                 _bookedEventSubs.remove(id);
               }
@@ -398,7 +464,7 @@ class Attendance extends ChangeNotifier {
     final generation = _reminderGeneration;
 
     bool stillCurrent() =>
-        FirebaseAuth.instance.currentUser?.uid == uid &&
+        _auth.currentUser?.uid == uid &&
         generation == _reminderGeneration &&
         _remoteIds.contains(id) &&
         _bookingsReady;
@@ -448,7 +514,7 @@ class Attendance extends ChangeNotifier {
     _eventChangeQueue = _eventChangeQueue.then((_) async {
       try {
         bool stillCurrent() =>
-            FirebaseAuth.instance.currentUser?.uid == uid &&
+            _auth.currentUser?.uid == uid &&
             generation == _reminderGeneration &&
             _remoteIds.contains(id) &&
             _bookedAt[id] == bookedAt &&
@@ -547,13 +613,12 @@ class Attendance extends ChangeNotifier {
     EventNotificationItem item, {
     bool isCancelled = false,
   }) async {
-    if (!_supportsLocalNotifications ||
-        FirebaseAuth.instance.currentUser?.uid != uid) {
+    if (!_supportsLocalNotifications || _auth.currentUser?.uid != uid) {
       return;
     }
 
     try {
-      await LocalNotificationService.instance.showEventChangeAlert(
+      await _notifications.showEventChangeAlert(
         uid: uid,
         notificationId: item.id,
         eventId: item.event['id'].toString(),
@@ -573,7 +638,7 @@ class Attendance extends ChangeNotifier {
       debugPrint('FR17 waiting: events=$_eventsReady bookings=$_bookingsReady');
       return;
     }
-    final uid = FirebaseAuth.instance.currentUser?.uid;
+    final uid = _auth.currentUser?.uid;
     if (uid == null) return;
     final generation = _reminderGeneration;
     final revision = ++_reminderSyncRevision;
@@ -630,9 +695,9 @@ class Attendance extends ChangeNotifier {
       bool stillCurrent() =>
           generation == _reminderGeneration &&
           revision == _reminderSyncRevision &&
-          FirebaseAuth.instance.currentUser?.uid == uid;
+          _auth.currentUser?.uid == uid;
       if (!stillCurrent()) return;
-      final service = LocalNotificationService.instance;
+      final service = _notifications;
       try {
         // FR-17: Save in-app history independently of
         // Android notification permissions and preferences.
@@ -689,7 +754,7 @@ class Attendance extends ChangeNotifier {
           // FR-17: Only one reminder per user per event.
           final eventId = id.substring(uid.length + 1);
 
-          final history = await FirebaseFirestore.instance
+          final history = await _firestore
               .collection('byteChew')
               .doc(uid)
               .collection('notifications')
@@ -740,13 +805,13 @@ class Attendance extends ChangeNotifier {
   // ========================================
 
   CollectionReference<Map<String, dynamic>> get _notificationCollection {
-    final uid = FirebaseAuth.instance.currentUser?.uid;
+    final uid = _auth.currentUser?.uid;
 
     if (uid == null) {
       throw StateError('User is not signed in.');
     }
 
-    return FirebaseFirestore.instance
+    return _firestore
         .collection('byteChew')
         .doc(uid)
         .collection('notifications');
@@ -754,13 +819,13 @@ class Attendance extends ChangeNotifier {
 
   // Stream used by the in-app Notifications screen.
   Stream<QuerySnapshot<Map<String, dynamic>>> get notificationsStream {
-    final uid = FirebaseAuth.instance.currentUser?.uid;
+    final uid = _auth.currentUser?.uid;
 
     if (uid == null) {
       return const Stream.empty();
     }
 
-    return FirebaseFirestore.instance
+    return _firestore
         .collection('byteChew')
         .doc(uid)
         .collection('notifications')
@@ -817,14 +882,14 @@ class Attendance extends ChangeNotifier {
   Future<_NotificationSaveResult> _saveNotificationResult(
     EventNotificationItem item,
   ) async {
-    final uid = FirebaseAuth.instance.currentUser?.uid;
+    final uid = _auth.currentUser?.uid;
 
     if (uid == null) {
       return _NotificationSaveResult.failed;
     }
 
     try {
-      final db = FirebaseFirestore.instance;
+      final db = _firestore;
 
       final ref = db
           .collection('byteChew')
@@ -837,7 +902,7 @@ class Attendance extends ChangeNotifier {
       ) async {
         final existing = await transaction.get(ref);
 
-        if (FirebaseAuth.instance.currentUser?.uid != uid) {
+        if (_auth.currentUser?.uid != uid) {
           return _NotificationSaveResult.failed;
         }
 
@@ -856,8 +921,7 @@ class Attendance extends ChangeNotifier {
                 .doc(eventId),
           );
 
-          if (!booking.exists ||
-              FirebaseAuth.instance.currentUser?.uid != uid) {
+          if (!booking.exists || _auth.currentUser?.uid != uid) {
             return _NotificationSaveResult.failed;
           }
           if (item.id.startsWith('fr17_reminder_') ||
@@ -872,7 +936,7 @@ class Attendance extends ChangeNotifier {
                 latest['status'] != 'published' ||
                 latest['cancelled'] == true ||
                 latest['isCancelled'] == true ||
-                FirebaseAuth.instance.currentUser?.uid != uid) {
+                _auth.currentUser?.uid != uid) {
               return _NotificationSaveResult.failed;
             }
           }
@@ -905,7 +969,7 @@ class Attendance extends ChangeNotifier {
   // Remove attendee notifications after cancelling a booking.
   Future<void> _removeBookingNotifications(String uid, String eventId) async {
     try {
-      final notifications = FirebaseFirestore.instance
+      final notifications = _firestore
           .collection('byteChew')
           .doc(uid)
           .collection('notifications');
@@ -914,7 +978,7 @@ class Attendance extends ChangeNotifier {
           .where('eventId', isEqualTo: eventId)
           .get();
 
-      final batch = FirebaseFirestore.instance.batch();
+      final batch = _firestore.batch();
       var hasChanges = false;
 
       for (final doc in snapshot.docs) {
@@ -935,7 +999,7 @@ class Attendance extends ChangeNotifier {
 
   // Called when the user opens a notification.
   Future<bool> markNotificationRead(String notificationId) async {
-    final uid = FirebaseAuth.instance.currentUser?.uid;
+    final uid = _auth.currentUser?.uid;
 
     if (uid == null) return false;
 
@@ -945,7 +1009,7 @@ class Attendance extends ChangeNotifier {
           .update({'isRead': true})
           .timeout(const Duration(seconds: 10));
 
-      return FirebaseAuth.instance.currentUser?.uid == uid;
+      return _auth.currentUser?.uid == uid;
     } catch (e) {
       debugPrint('Unable to mark notification as read: $e');
       return false;
@@ -978,7 +1042,7 @@ class Attendance extends ChangeNotifier {
   ];
 
   bool _isOwnedByCurrentUser(Map event) {
-    final uid = FirebaseAuth.instance.currentUser?.uid;
+    final uid = _auth.currentUser?.uid;
     if (uid == null || uid.isEmpty) return false;
 
     final owners = [
@@ -1107,7 +1171,7 @@ class Attendance extends ChangeNotifier {
     _eventsReady =
         !snap.metadata.isFromCache && !snap.metadata.hasPendingWrites;
 
-    final uid = FirebaseAuth.instance.currentUser?.uid;
+    final uid = _auth.currentUser?.uid;
 
     if (uid != null && _eventsReady && _bookingsReady) {
       _syncBookedEventListeners(uid);
@@ -1189,11 +1253,17 @@ class Attendance extends ChangeNotifier {
     return Map<String, dynamic>.from(e);
   }
 
-  static final instance = Attendance._();
+  static final _instance = Attendance._();
+
+  @visibleForTesting
+  static Attendance? testInstance;
+
+  static Attendance get instance => testInstance ?? _instance;
 
   final _bookings = <String, Set<String>>{};
 
-  String get _uid => FirebaseAuth.instance.currentUser?.uid ?? 'guest';
+  String get _uid =>
+      _testRole != null ? 'attendance-test' : _auth.currentUser?.uid ?? 'guest';
 
   Set<String> get _ids => _bookings.putIfAbsent(_uid, () => <String>{});
 
@@ -1293,12 +1363,105 @@ class Attendance extends ChangeNotifier {
         (capacity <= 0 || count(latest) < capacity);
   }
 
+  // Production transaction, shared by the attendance dialog and unit tests.
+  Future<void> _commitRemoteBooking({
+    required String uid,
+    required String id,
+    required bool cancel,
+    required String role,
+  }) async {
+    final db = _firestore;
+    final ref = db.collection('events').doc(id);
+
+    final booking = db
+        .collection('byteChew')
+        .doc(uid)
+        .collection('eventBookings')
+        .doc(id);
+
+    await db.runTransaction((tx) async {
+      final e = (await tx.get(ref)).data()!;
+      final b = await tx.get(booking);
+
+      if (b.exists != cancel) {
+        throw StateError('Booking changed');
+      }
+
+      final eNorm = Map<String, dynamic>.from(e);
+
+      if ((eNorm['visibility']?.toString().trim() ?? '').isEmpty) {
+        eNorm['visibility'] = 'public';
+      }
+
+      final rawCount = eNorm['attendeeCount'];
+      final rawCapacity = eNorm['capacity'];
+
+      if (rawCount is! int ||
+          rawCount < 0 ||
+          rawCapacity is! int ||
+          rawCapacity <= 0) {
+        throw StateError('Invalid event count or capacity in Firestore');
+      }
+
+      final n = rawCount;
+      final capacity = rawCapacity;
+
+      final statusNorm = (eNorm['status'] ?? 'published')
+          .toString()
+          .trim()
+          .toLowerCase();
+      if (statusNorm != 'published' ||
+          eNorm['cancelled'] == true ||
+          eNorm['isCancelled'] == true) {
+        throw StateError('This event is no longer available.');
+      }
+
+      if (!cancel &&
+          (hasEventEnded(eNorm) ||
+              !isAudienceAllowed(eNorm, role) ||
+              statusNorm != 'published' ||
+              eNorm['registrationOpen'] == false ||
+              (capacity > 0 && n >= capacity))) {
+        throw StateError('Registration unavailable');
+      }
+
+      if (cancel) {
+        tx.delete(booking);
+      } else {
+        tx.set(booking, {
+          'eventId': id,
+          'bookedAt': FieldValue.serverTimestamp(),
+        });
+      }
+
+      tx.update(ref, {'attendeeCount': n + (cancel ? -1 : 1)});
+    });
+  }
+
+  @visibleForTesting
+  Future<void> commitRemoteBookingForTesting({
+    required String id,
+    required bool cancel,
+    required String role,
+  }) {
+    if (_firestoreOverride == null) {
+      throw StateError('Remote booking tests require an injected database.');
+    }
+    return _commitRemoteBooking(uid: _uid, id: id, cancel: cancel, role: role);
+  }
+
   Future<void> change(
     BuildContext context,
     Map<String, dynamic> event, {
     bool immediateCancellation = false,
   }) async {
-    if (immediateCancellation && !booked(event)) return;
+    if (immediateCancellation && !booked(event)) {
+      return;
+    }
+    if (_testRole != null && event['remote'] == true) {
+      throw StateError('Test attendance cannot write remote events.');
+    }
+
     final latest = current(event);
 
     final status = (latest['status'] ?? 'published')
@@ -1405,24 +1568,28 @@ class Attendance extends ChangeNotifier {
 
     if (!cancel) {
       try {
-        final user = FirebaseAuth.instance.currentUser;
+        if (_testRole != null) {
+          role = _testRole;
+        } else {
+          final user = _auth.currentUser;
 
-        if (user == null || user.uid != uid) {
-          return;
+          if (user == null || user.uid != uid) {
+            return;
+          }
+
+          final profile = await _firestore
+              .collection('byteChew')
+              .doc(uid)
+              .get(const GetOptions(source: Source.server))
+              .timeout(const Duration(seconds: 15));
+
+          if (!context.mounted || uid != _uid || booked(event) != cancel) {
+            return;
+          }
+
+          final rawRole = profile.data()?['role']?.toString().trim() ?? '';
+          role = rawRole.isEmpty ? 'public' : rawRole;
         }
-
-        final profile = await FirebaseFirestore.instance
-            .collection('byteChew')
-            .doc(uid)
-            .get(const GetOptions(source: Source.server))
-            .timeout(const Duration(seconds: 15));
-
-        if (!context.mounted || uid != _uid || booked(event) != cancel) {
-          return;
-        }
-
-        final rawRole = profile.data()?['role']?.toString().trim() ?? '';
-        role = rawRole.isEmpty ? 'public' : rawRole;
 
         final latestEvent = current(event);
 
@@ -1462,72 +1629,12 @@ class Attendance extends ChangeNotifier {
 
     if (event['remote'] == true) {
       try {
-        final db = FirebaseFirestore.instance;
-        final ref = db.collection('events').doc(id);
-
-        final booking = db
-            .collection('byteChew')
-            .doc(uid)
-            .collection('eventBookings')
-            .doc(id);
-
-        await db.runTransaction((tx) async {
-          final e = (await tx.get(ref)).data()!;
-          final b = await tx.get(booking);
-
-          if (b.exists != cancel) {
-            throw StateError('Booking changed');
-          }
-
-          final eNorm = Map<String, dynamic>.from(e);
-
-          if ((eNorm['visibility']?.toString().trim() ?? '').isEmpty) {
-            eNorm['visibility'] = 'public';
-          }
-
-          final rawCount = eNorm['attendeeCount'];
-          final rawCapacity = eNorm['capacity'];
-
-          if (rawCount is! int ||
-              rawCount < 0 ||
-              rawCapacity is! int ||
-              rawCapacity <= 0) {
-            throw StateError('Invalid event count or capacity in Firestore');
-          }
-
-          final n = rawCount;
-          final capacity = rawCapacity;
-
-          final statusNorm = (eNorm['status'] ?? 'published')
-              .toString()
-              .trim()
-              .toLowerCase();
-          if (statusNorm != 'published' ||
-              eNorm['cancelled'] == true ||
-              eNorm['isCancelled'] == true) {
-            throw StateError('This event is no longer available.');
-          }
-
-          if (!cancel &&
-              (hasEventEnded(eNorm) ||
-                  !isAudienceAllowed(eNorm, role) ||
-                  statusNorm != 'published' ||
-                  eNorm['registrationOpen'] == false ||
-                  (capacity > 0 && n >= capacity))) {
-            throw StateError('Registration unavailable');
-          }
-
-          if (cancel) {
-            tx.delete(booking);
-          } else {
-            tx.set(booking, {
-              'eventId': id,
-              'bookedAt': FieldValue.serverTimestamp(),
-            });
-          }
-
-          tx.update(ref, {'attendeeCount': n + (cancel ? -1 : 1)});
-        });
+        await _commitRemoteBooking(
+          uid: uid,
+          id: id,
+          cancel: cancel,
+          role: role,
+        );
       } catch (e) {
         if (context.mounted) {
           ScaffoldMessenger.of(context).showSnackBar(
@@ -1549,7 +1656,7 @@ class Attendance extends ChangeNotifier {
       if (event['remote'] == true) {
         final reminderId = '${uid}_$id';
 
-        if (FirebaseAuth.instance.currentUser?.uid == uid) {
+        if (_auth.currentUser?.uid == uid) {
           _remoteIds.remove(id);
           _bookedAt.remove(id);
           _savedReminderHistory.remove(id);
@@ -1559,9 +1666,7 @@ class Attendance extends ChangeNotifier {
         _reminderQueue = _reminderQueue.then((_) async {
           if (_supportsLocalNotifications) {
             try {
-              await LocalNotificationService.instance.cancelReminder(
-                reminderId,
-              );
+              await _notifications.cancelReminder(reminderId);
 
               _scheduledReminders.remove(reminderId);
             } catch (e) {
@@ -1569,15 +1674,14 @@ class Attendance extends ChangeNotifier {
             }
           }
 
-          if (FirebaseAuth.instance.currentUser?.uid == uid &&
-              !_remoteIds.contains(id)) {
+          if (_auth.currentUser?.uid == uid && !_remoteIds.contains(id)) {
             await _removeBookingNotifications(uid, id);
           }
         });
 
         await _reminderQueue;
 
-        if (FirebaseAuth.instance.currentUser?.uid == uid) {
+        if (_auth.currentUser?.uid == uid) {
           _syncReminders();
         }
       }

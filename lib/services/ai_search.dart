@@ -22,6 +22,20 @@ class AISearchResult {
 }
 
 class AISearchService {
+  AISearchService() : _testUid = null, _testInterests = null;
+
+  @visibleForTesting
+  AISearchService.forTesting({
+    required String uid,
+    required Set<String> interests,
+  }) : _testUid = uid,
+       _testInterests = interests;
+
+  final String? _testUid;
+  final Set<String>? _testInterests;
+
+  String? get _currentUid => _testUid ?? FirebaseAuth.instance.currentUser?.uid;
+
   // Flash-Lite is designed for fast, high-throughput tasks.
   static const String _modelName = 'gemini-3.5-flash-lite';
 
@@ -31,76 +45,114 @@ class AISearchService {
   // Client-side safeguards; server-side quotas must be enforced separately.
   static const int _dailyLimit = 20;
   static const Duration _cacheLifetime = Duration(minutes: 15);
+
   static final _cache = <String, (DateTime, List<String>)>{};
+
   static Future<void> _quotaQueue = Future<void>.value();
 
   Future<bool> _reserveRequest(String uid) {
     final result = Completer<bool>();
+
     _quotaQueue = _quotaQueue.then((_) async {
       try {
         final prefs = await SharedPreferences.getInstance();
         final now = DateTime.now().toUtc();
         final day = now.toIso8601String().substring(0, 10);
         final key = 'ai_search_quota_${uid}_$day';
+
         final count = prefs.getInt(key) ?? 0;
+
         if (count >= _dailyLimit) {
           result.complete(false);
           return;
         }
+
         result.complete(await prefs.setInt(key, count + 1));
       } catch (_) {
         result.complete(false);
       }
     });
+
     return result.future;
   }
 
   List _chronological(List events) {
     final indices = List<int>.generate(events.length, (i) => i);
+
     DateTime? dateOf(dynamic event) =>
         event is Map ? parseEventDate(event['date']) : null;
+
     indices.sort((a, b) {
       final first = dateOf(events[a]);
       final second = dateOf(events[b]);
-      if (first == null && second != null) return 1;
-      if (first != null && second == null) return -1;
+
+      if (first == null && second != null) {
+        return 1;
+      }
+
+      if (first != null && second == null) {
+        return -1;
+      }
+
       final order = first == null || second == null
           ? 0
           : first.compareTo(second);
+
       return order == 0 ? a.compareTo(b) : order;
     });
+
     return indices.map((i) => events[i]).toList();
   }
 
   List _restoreEvents(List events, List ranked) {
     final byId = <String, dynamic>{};
+
     for (final event in events) {
-      if (event is! Map) throw const FormatException('Invalid event');
+      if (event is! Map) {
+        throw const FormatException('Invalid event');
+      }
+
       final id = event['id']?.toString() ?? '';
+
       if (id.isEmpty || byId.containsKey(id)) {
         throw const FormatException('Missing or duplicate event ID');
       }
+
       byId[id] = event;
     }
+
     final seen = <String>{};
     final restored = <dynamic>[];
+
     for (final item in ranked) {
       final id = item is Map ? item['id'] : item;
+
       if (id is! String || !byId.containsKey(id) || !seen.add(id)) {
         throw const FormatException('Invalid ranking ID');
       }
+
       restored.add(byId[id]);
     }
+
     if (seen.length != byId.length) {
       throw const FormatException('Incomplete ranking');
     }
+
     return restored;
   }
 
   Future<Set<String>> _loadUserInterests() async {
+    // Use isolated interests only during automated testing.
+    if (_testInterests != null) {
+      return _testInterests;
+    }
+
     final interests = <String>{};
     final user = FirebaseAuth.instance.currentUser;
-    if (user == null) return interests;
+
+    if (user == null) {
+      return interests;
+    }
 
     try {
       final doc = await FirebaseFirestore.instance
@@ -113,6 +165,7 @@ class AISearchService {
       if (raw is Iterable) {
         for (final item in raw) {
           final cleaned = item.toString().trim().toLowerCase();
+
           if (cleaned.isNotEmpty) {
             interests.add(cleaned);
           }
@@ -141,10 +194,13 @@ class AISearchService {
     required Set<String> interests,
   }) {
     final cleanQuery = _redact(query.trim());
+
     final compactEvents = <Map<String, dynamic>>[];
 
     for (final raw in events) {
-      if (raw is! Map) continue;
+      if (raw is! Map) {
+        continue;
+      }
 
       final event = Map<String, dynamic>.from(raw);
       final rawDate = event['date'];
@@ -160,7 +216,9 @@ class AISearchService {
         'category': _redact(event['category']?.toString() ?? ''),
         'locationName': _redact(event['locationName']?.toString() ?? ''),
         'date': dateValue,
-        // Omit free-form descriptions to reduce disclosure of contact details.
+
+        // Omit free-form descriptions to reduce
+        // disclosure of contact details.
       });
     }
 
@@ -176,7 +234,9 @@ class AISearchService {
   Future<List> rankWithGemini(Map payload) async {
     final events = (payload['events'] as List?) ?? const [];
 
-    if (events.isEmpty) return <dynamic>[];
+    if (events.isEmpty) {
+      return <dynamic>[];
+    }
 
     final eventIds = <String>[];
 
@@ -190,7 +250,9 @@ class AISearchService {
       }
     }
 
-    if (eventIds.isEmpty) return <dynamic>[];
+    if (eventIds.isEmpty) {
+      return <dynamic>[];
+    }
 
     final prompt =
         '''
@@ -214,8 +276,7 @@ Search context and available events:
 ${jsonEncode(payload)}
 ''';
 
-    // Flash-Lite uses minimal thinking by default.
-    // Limit output size because only a short list of IDs is required.
+    // Limit output size because only event IDs are required.
     final generationConfig = GenerationConfig(maxOutputTokens: 2048);
 
     final model = FirebaseAI.googleAI().generativeModel(
@@ -224,6 +285,7 @@ ${jsonEncode(payload)}
     );
 
     final requestTimer = Stopwatch()..start();
+
     final request = model.generateContent([Content.text(prompt)]);
 
     // Continue observing the original request after a timeout.
@@ -291,12 +353,16 @@ ${jsonEncode(payload)}
     if (events.isEmpty) {
       return AISearchResult(events: [], usedFallback: false);
     }
-    final uid = FirebaseAuth.instance.currentUser?.uid;
+
+    final uid = _currentUid;
+
     if (remoteRanker == null) {
       Set<String> interests = {};
+
       try {
         interests = await _loadUserInterests().timeout(_requestTimeout);
       } catch (_) {}
+
       return AISearchResult(
         events: rankByInterestsAndQuery(
           events: events,
@@ -308,53 +374,76 @@ ${jsonEncode(payload)}
     }
 
     final timer = Stopwatch()..start();
+
     try {
       return await (() async {
         final interests = await _loadUserInterests();
+
         final payload = buildContextPayload(
           query: query,
           events: events,
           userRole: userRole,
           interests: interests,
         );
-        // Keep account identifiers local; do not add them to the AI payload.
+
+        // Keep account identifiers local.
         final key = jsonEncode([uid, payload]);
+
         final now = DateTime.now();
+
         _cache.removeWhere((_, value) => !value.$1.isAfter(now));
+
         final cached = _cache[key];
-        if (FirebaseAuth.instance.currentUser?.uid != uid) {
+
+        if (_currentUid != uid) {
           throw StateError('Account changed');
         }
+
         if (cached != null) {
           return AISearchResult(
             events: _restoreEvents(events, cached.$2),
             usedFallback: false,
           );
         }
+
         if (!await _reserveRequest(uid ?? 'guest')) {
           throw StateError('Daily AI request limit reached');
         }
-        if (FirebaseAuth.instance.currentUser?.uid != uid) {
+
+        if (_currentUid != uid) {
           throw StateError('Account changed');
         }
+
         if (timer.elapsed >= _requestTimeout) {
           throw TimeoutException('AI search deadline reached');
         }
+
         final ranked = await remoteRanker(payload);
-        if (ranked is! List) throw const FormatException('Invalid ranking');
+
+        if (ranked is! List) {
+          throw const FormatException('Invalid ranking');
+        }
+
         final restored = _restoreEvents(events, ranked);
-        if (FirebaseAuth.instance.currentUser?.uid != uid) {
+
+        if (_currentUid != uid) {
           throw StateError('Account changed');
         }
-        if (_cache.length >= 50) _cache.remove(_cache.keys.first);
+
+        if (_cache.length >= 50) {
+          _cache.remove(_cache.keys.first);
+        }
+
         _cache[key] = (
           DateTime.now().add(_cacheLifetime),
           restored.map((event) => (event as Map)['id'].toString()).toList(),
         );
+
         return AISearchResult(events: restored, usedFallback: false);
       })().timeout(_requestTimeout);
     } catch (error) {
       debugPrint('AI search: using chronological fallback: $error');
+
       return AISearchResult(
         events: _chronological(events),
         usedFallback: true,
@@ -395,8 +484,11 @@ ${jsonEncode(payload)}
 
     int scoreEvent(Map event) {
       final title = (event['title'] ?? '').toString().toLowerCase();
+
       final category = (event['category'] ?? '').toString().toLowerCase();
+
       final description = (event['description'] ?? '').toString().toLowerCase();
+
       final venue = (event['locationName'] ?? '').toString().toLowerCase();
 
       var score = 0;
@@ -404,22 +496,42 @@ ${jsonEncode(payload)}
       for (final interest in interests) {
         final key = interest.toLowerCase();
 
-        if (category.contains(key)) score += 6;
-        if (title.contains(key)) score += 4;
-        if (description.contains(key) || venue.contains(key)) score += 2;
+        if (category.contains(key)) {
+          score += 6;
+        }
+
+        if (title.contains(key)) {
+          score += 4;
+        }
+
+        if (description.contains(key) || venue.contains(key)) {
+          score += 2;
+        }
       }
 
       for (final term in terms) {
-        if (title.contains(term)) score += 8;
-        if (category.contains(term)) score += 6;
-        if (venue.contains(term)) score += 4;
-        if (description.contains(term)) score += 3;
+        if (title.contains(term)) {
+          score += 8;
+        }
+
+        if (category.contains(term)) {
+          score += 6;
+        }
+
+        if (venue.contains(term)) {
+          score += 4;
+        }
+
+        if (description.contains(term)) {
+          score += 3;
+        }
       }
 
       return score;
     }
 
     events = _chronological(events);
+
     final indexed = <Map<String, dynamic>>[];
 
     for (var i = 0; i < events.length; i++) {

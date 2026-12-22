@@ -3,11 +3,14 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 class DatabaseService {
   final String uid;
 
-  DatabaseService({required this.uid});
+  DatabaseService({required this.uid, FirebaseFirestore? firestore})
+    : _firestore = firestore ?? FirebaseFirestore.instance;
+
+  final FirebaseFirestore _firestore;
 
   // Collection reference
-  final CollectionReference<Map<String, dynamic>> byteChewCollection =
-      FirebaseFirestore.instance.collection('byteChew');
+  late final CollectionReference<Map<String, dynamic>> byteChewCollection =
+      _firestore.collection('byteChew');
 
   // Create or update user data
   Future<void> updateUserData(String role, String name) async {
@@ -39,7 +42,7 @@ class DatabaseService {
   Future<void> createUserData(String role, String name, String email) async {
     final document = byteChewCollection.doc(uid);
 
-    await FirebaseFirestore.instance.runTransaction((transaction) async {
+    await _firestore.runTransaction((transaction) async {
       final snapshot = await transaction.get(document);
 
       if (!snapshot.exists) {

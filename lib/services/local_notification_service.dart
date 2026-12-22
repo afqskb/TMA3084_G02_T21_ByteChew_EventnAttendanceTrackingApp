@@ -2,21 +2,29 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
-import 'package:timezone/data/latest.dart' as tz_data;
+import 'package:timezone/data/latest_all.dart' as tz_data;
 import 'package:timezone/timezone.dart' as tz;
 
 class LocalNotificationService {
-  LocalNotificationService._();
+  LocalNotificationService._()
+    : _notifications = FlutterLocalNotificationsPlugin(),
+      _currentUid = (() => FirebaseAuth.instance.currentUser?.uid);
+
+  @visibleForTesting
+  LocalNotificationService.forTesting({
+    required this._notifications,
+    required this._currentUid,
+  });
 
   static final LocalNotificationService instance = LocalNotificationService._();
 
-  final FlutterLocalNotificationsPlugin _notifications =
-      FlutterLocalNotificationsPlugin();
+  final FlutterLocalNotificationsPlugin _notifications;
+  final String? Function() _currentUid;
 
   bool _initialized = false;
 
   String get _preferenceKey =>
-      'event_reminders_enabled_${FirebaseAuth.instance.currentUser?.uid ?? "guest"}';
+      'event_reminders_enabled_${_currentUid() ?? "guest"}';
 
   Future<bool> remindersEnabled() async {
     final key = _preferenceKey;
@@ -37,7 +45,7 @@ class LocalNotificationService {
   Future<void> cancelOtherAccounts(String? uid) async {
     await initialize();
 
-    if (FirebaseAuth.instance.currentUser?.uid != uid) return;
+    if (_currentUid() != uid) return;
 
     // Check whether a notification belongs to the current account.
     bool belongsToAccount(String? payload) {
@@ -50,7 +58,7 @@ class LocalNotificationService {
 
     // Remove scheduled reminders belonging to previous accounts.
     for (final item in await _notifications.pendingNotificationRequests()) {
-      if (FirebaseAuth.instance.currentUser?.uid != uid) return;
+      if (_currentUid() != uid) return;
 
       if (!belongsToAccount(item.payload)) {
         await _notifications.cancel(id: item.id);
@@ -59,7 +67,7 @@ class LocalNotificationService {
 
     // Remove displayed Android notifications from previous accounts.
     for (final item in await _notifications.getActiveNotifications()) {
-      if (FirebaseAuth.instance.currentUser?.uid != uid) return;
+      if (_currentUid() != uid) return;
 
       final id = item.id;
 
@@ -201,7 +209,7 @@ class LocalNotificationService {
 
     await initialize();
 
-    if (FirebaseAuth.instance.currentUser?.uid != uid) {
+    if (_currentUid() != uid) {
       return;
     }
 
