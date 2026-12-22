@@ -1450,7 +1450,14 @@ class Attendance extends ChangeNotifier {
     return _commitRemoteBooking(uid: _uid, id: id, cancel: cancel, role: role);
   }
 
-  Future<void> change(BuildContext context, Map<String, dynamic> event) async {
+  Future<void> change(
+    BuildContext context,
+    Map<String, dynamic> event, {
+    bool immediateCancellation = false,
+  }) async {
+    if (immediateCancellation && !booked(event)) {
+      return;
+    }
     if (_testRole != null && event['remote'] == true) {
       throw StateError('Test attendance cannot write remote events.');
     }
