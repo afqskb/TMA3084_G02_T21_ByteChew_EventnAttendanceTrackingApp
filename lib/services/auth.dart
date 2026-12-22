@@ -6,7 +6,15 @@ import 'package:google_sign_in/google_sign_in.dart';
 import 'package:event_tracking_app/services/database.dart';
 
 class AuthService {
-  final FirebaseAuth _auth = FirebaseAuth.instance;
+  AuthService({
+    FirebaseAuth? auth,
+    DatabaseService Function(String uid)? databaseFactory,
+  }) : _auth = auth ?? FirebaseAuth.instance,
+       _databaseFactory =
+           databaseFactory ?? ((uid) => DatabaseService(uid: uid));
+
+  final FirebaseAuth _auth;
+  final DatabaseService Function(String uid) _databaseFactory;
 
   // Determine role from university email domain.
   String? _determineUserRole(String? email) {
@@ -66,7 +74,7 @@ class AuthService {
       );
     }
 
-    final db = DatabaseService(uid: user.uid);
+    final db = _databaseFactory(user.uid);
     final existingProfile = await db.getUserData();
 
     if (_auth.currentUser?.uid != user.uid) {
@@ -282,7 +290,7 @@ class AuthService {
 
       final uid = currentUser.uid;
 
-      await DatabaseService(uid: uid).deleteUserData();
+      await _databaseFactory(uid).deleteUserData();
 
       await currentUser.delete();
     } on FirebaseAuthException catch (e) {
