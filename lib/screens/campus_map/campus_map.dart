@@ -14,8 +14,10 @@ import 'package:event_tracking_app/shared/app_themes.dart';
 import '../event_details/event_details.dart';
 
 class CampusMap extends StatefulWidget {
-  const CampusMap({super.key, required this.userRole});
+  const CampusMap({super.key, required this.userRole, this.showTiles = true});
+
   final String userRole;
+  final bool showTiles;
   @override
   State<CampusMap> createState() => _CampusMapState();
 }
@@ -189,11 +191,12 @@ class _CampusMapState extends State<CampusMap> {
                               onTap: (_, _) => setState(() => _selected = null),
                             ),
                             children: [
-                              TileLayer(
-                                urlTemplate: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
-                                userAgentPackageName:
-                                    'com.bytechew.event_tracking_app',
-                              ),
+                              if (widget.showTiles)
+                                TileLayer(
+                                  urlTemplate: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
+                                  userAgentPackageName:
+                                      'com.bytechew.event_tracking_app',
+                                ),
                               MarkerLayer(
                                 markers: groups.entries
                                     .map(
