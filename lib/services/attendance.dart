@@ -36,7 +36,7 @@ class EventNotificationItem {
   final bool forOrganiser;
 }
 
-// Firestore events use transactions; sample events use local bookings.
+// Firestore events use transactions; non-remote events use local bookings.
 class Attendance extends ChangeNotifier {
   @visibleForTesting
   Attendance.forTesting({
@@ -788,6 +788,13 @@ class Attendance extends ChangeNotifier {
   }
 
   final List remoteEvents = [];
+
+  // Compute on access so expiry does not depend on a Firestore update.
+  List<Map<String, dynamic>> get activeEvents => remoteEvents
+      .map((event) => Map<String, dynamic>.from(event as Map))
+      .where(isActiveEvent)
+      .toList();
+
   final _remoteIds = <String>{};
   final _lastSnapshots = <String, Map>{};
   final _alerts = <String, EventNotificationItem>{};
@@ -1472,47 +1479,51 @@ class Attendance extends ChangeNotifier {
     final scheme = Theme.of(context).colorScheme;
     final colors = context.appColors;
 
-    final accepted = await showDialog<bool>(
-      context: context,
-      builder: (dialogContext) => AlertDialog(
-        alignment: Alignment.center,
-        backgroundColor: colors.panel,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(24),
-          side: BorderSide(color: colors.border),
-        ),
-        icon: Icon(
-          cancel ? Icons.cancel_outlined : Icons.check_circle_outline,
-          size: 48,
-          color: cancel ? Colors.redAccent : scheme.primary,
-        ),
-        title: Text(
-          cancel ? 'Cancel attendance?' : 'Confirm attendance?',
-          textAlign: TextAlign.center,
-        ),
-        content: Text(
-          cancel
-              ? 'Cancel your attendance for ${event['title']}?'
-              : 'Confirm your attendance for ${event['title']}?',
-          textAlign: TextAlign.center,
-        ),
-        actionsAlignment: MainAxisAlignment.center,
-        actions: [
-          OutlinedButton(
-            onPressed: () => Navigator.pop(dialogContext, false),
-            child: const Text('Undo'),
-          ),
-          FilledButton(
-            style: FilledButton.styleFrom(
-              backgroundColor: cancel ? Colors.red.shade700 : scheme.primary,
-              foregroundColor: cancel ? Colors.white : scheme.onPrimary,
+    final accepted = immediateCancellation
+        ? true
+        : await showDialog<bool>(
+            context: context,
+            builder: (dialogContext) => AlertDialog(
+              alignment: Alignment.center,
+              backgroundColor: colors.panel,
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(24),
+                side: BorderSide(color: colors.border),
+              ),
+              icon: Icon(
+                cancel ? Icons.cancel_outlined : Icons.check_circle_outline,
+                size: 48,
+                color: cancel ? Colors.redAccent : scheme.primary,
+              ),
+              title: Text(
+                cancel ? 'Cancel attendance?' : 'Confirm attendance?',
+                textAlign: TextAlign.center,
+              ),
+              content: Text(
+                cancel
+                    ? 'Cancel your attendance for ${event['title']}?'
+                    : 'Confirm your attendance for ${event['title']}?',
+                textAlign: TextAlign.center,
+              ),
+              actionsAlignment: MainAxisAlignment.center,
+              actions: [
+                OutlinedButton(
+                  onPressed: () => Navigator.pop(dialogContext, false),
+                  child: const Text('Undo'),
+                ),
+                FilledButton(
+                  style: FilledButton.styleFrom(
+                    backgroundColor: cancel
+                        ? Colors.red.shade700
+                        : scheme.primary,
+                    foregroundColor: cancel ? Colors.white : scheme.onPrimary,
+                  ),
+                  onPressed: () => Navigator.pop(dialogContext, true),
+                  child: Text(cancel ? 'Yes' : 'OK'),
+                ),
+              ],
             ),
-            onPressed: () => Navigator.pop(dialogContext, true),
-            child: Text(cancel ? 'Yes' : 'OK'),
-          ),
-        ],
-      ),
-    );
+          );
 
     if (accepted != true ||
         !context.mounted ||
@@ -1672,6 +1683,12 @@ class Attendance extends ChangeNotifier {
     notifyListeners();
 
     if (!context.mounted) {
+      return;
+    }
+
+    if (immediateCancellation) {
+      ScaffoldMessenger.of(context)
+          .showSnackBar(const SnackBar(content: Text('Attendance cancelled.')));
       return;
     }
 

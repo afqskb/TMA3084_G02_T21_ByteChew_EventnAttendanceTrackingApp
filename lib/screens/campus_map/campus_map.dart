@@ -31,13 +31,21 @@ class _CampusMapState extends State<CampusMap> {
   void initState() {
     super.initState();
     Attendance.instance.addListener(_refresh);
-    _timer = Timer.periodic(const Duration(minutes: 1), (_) {
-      if (mounted) setState(() {});
+    _timer = Timer.periodic(const Duration(seconds: 1), (_) {
+      _refresh();
     });
   }
 
   void _refresh() {
-    if (mounted) setState(() {});
+    if (!mounted) return;
+    setState(() {
+      if (_selected != null &&
+          !Attendance.instance.activeEvents.any(
+            (event) => event['id'].toString() == _selected && _available(event),
+          )) {
+        _selected = null;
+      }
+    });
   }
 
   @override
@@ -66,9 +74,7 @@ class _CampusMapState extends State<CampusMap> {
       'staff',
       'admin',
     ].contains(widget.userRole.trim().toLowerCase());
-    return e['status'] == 'published' &&
-        !hasEventEnded(e) &&
-        (e['visibility'] == 'public' ||
+    return (e['visibility'] == 'public' ||
             (e['visibility'] == 'university' && university)) &&
         _point(e) != null;
   }
@@ -113,9 +119,7 @@ class _CampusMapState extends State<CampusMap> {
     final scheme = theme.colorScheme;
     final colors = context.appColors;
 
-    final events = [...Attendance.instance.remoteEvents]
-        .where((e) => _available(Map<String, dynamic>.from(e)))
-        .toList();
+    final events = Attendance.instance.activeEvents.where(_available).toList();
     final groups = <LatLng, List<Map<String, dynamic>>>{};
     for (final e in events) {
       groups.putIfAbsent(_point(e)!, () => []).add(e);

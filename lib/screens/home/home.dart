@@ -46,16 +46,15 @@ class _HomeState extends State<Home> {
   StreamSubscription<DocumentSnapshot<Map<String, dynamic>>>?
   _profileSubscription;
 
-  List<Map<String, dynamic>> get _visibleEvents =>
-      <Map<String, dynamic>>[...Attendance.instance.remoteEvents]
-          .where(
-            (e) =>
-                e['status'] == 'published' &&
-                !hasEventEnded(e) &&
-                (e['visibility'] == 'public' ||
-                    (e['visibility'] == 'university' && _universityAccess)),
-          )
-          .toList();
+  List<Map<String, dynamic>> get _visibleEvents => Attendance
+      .instance
+      .activeEvents
+      .where(
+        (e) =>
+            (e['visibility'] == 'public' ||
+            (e['visibility'] == 'university' && _universityAccess)),
+      )
+      .toList();
 
   Future<void> _performAISearch() async {
     if (_isSearching || _roleLoading) return;
