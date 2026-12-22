@@ -12,10 +12,9 @@ class LocalNotificationService {
 
   @visibleForTesting
   LocalNotificationService.forTesting({
-    required FlutterLocalNotificationsPlugin notifications,
-    required String? Function() currentUid,
-  }) : _notifications = notifications,
-       _currentUid = currentUid;
+    required this._notifications,
+    required this._currentUid,
+  });
 
   static final LocalNotificationService instance = LocalNotificationService._();
 

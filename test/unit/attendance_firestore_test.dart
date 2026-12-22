@@ -129,7 +129,7 @@ void main() {
     'registrationOpen': true,
     'attendeeCount': 1,
     'capacity': 20,
-    if (owner != null) 'organiserId': owner,
+    'organiserId': ?owner,
   };
 
   Future<void> putEvent(String id, Map<String, dynamic> data) =>
