@@ -56,6 +56,28 @@ class DatabaseService {
     });
   }
 
+  // Fill in an email or name that an older profile is missing.
+  // The role is never touched, so existing roles are preserved.
+  Future<void> completeUserData({
+    required String email,
+    required String name,
+    required Map<String, dynamic> existing,
+  }) async {
+    bool missing(String key) => (existing[key] ?? '').toString().trim().isEmpty;
+
+    final updates = <String, dynamic>{
+      if (missing('email') && email.isNotEmpty) 'email': email,
+      if (missing('name') && name.isNotEmpty) 'name': name,
+    };
+
+    if (updates.isEmpty) return;
+
+    await byteChewCollection
+        .doc(uid)
+        .set(updates, SetOptions(merge: true))
+        .timeout(const Duration(seconds: 15));
+  }
+
   Future<void> deleteUserData() async {
     await byteChewCollection.doc(uid).delete();
   }

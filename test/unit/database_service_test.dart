@@ -56,6 +56,37 @@ void main() {
     expect((await service.getUserData())?['name'], 'Visitor');
   });
 
+  test('Public profile stores role, name, email and creation time', () async {
+    await service.createUserData('public', 'Visitor', 'visitor@example.com');
+    final data = await service.getUserData();
+
+    expect(data?['role'], 'public');
+    expect(data?['name'], 'Visitor');
+    expect(data?['email'], 'visitor@example.com');
+    expect(data?['createdAt'], isA<Timestamp>());
+  });
+
+  test('Completing a profile adds a missing email and keeps the role', () async {
+    await firestore.collection('byteChew').doc('student-a').set({
+      'role': 'public',
+      'name': 'Visitor',
+      'interests': ['Sport'],
+    });
+    final existing = (await service.getUserData())!;
+
+    await service.completeUserData(
+      email: 'visitor@example.com',
+      name: 'Other Name',
+      existing: existing,
+    );
+
+    final data = await service.getUserData();
+    expect(data?['email'], 'visitor@example.com');
+    expect(data?['name'], 'Visitor');
+    expect(data?['role'], 'public');
+    expect(data?['interests'], ['Sport']);
+  });
+
   test('Deleting one profile leaves other accounts intact', () async {
     final other = DatabaseService(uid: 'student-b', firestore: firestore);
     await service.updateUserData('student', 'A');

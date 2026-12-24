@@ -1,0 +1,237 @@
+diff --git a/lib/services/auth.dart b/lib/services/auth.dart
+index 36a5d5c..d6d9086 100644
+--- a/lib/services/auth.dart
++++ b/lib/services/auth.dart
+@@ -81,18 +81,28 @@ class AuthService {
+       throw StateError('The signed-in account has changed.');
+     }
+ 
++    final normalizedEmail = email.trim().toLowerCase();
++    final name = (user.displayName ?? publicName ?? '').trim();
++
+     // Preserve existing roles, interests and profile information.
+     if (existingProfile != null) {
++      // Older public profiles were saved without an email. Complete them,
++      // but never fail the sign-in because of this optional repair.
++      try {
++        await db.completeUserData(
++          email: normalizedEmail,
++          name: name,
++          existing: existingProfile,
++        );
++      } catch (e) {
++        debugPrint('Profile completion skipped: $e');
++      }
+       return;
+     }
+ 
+-    final name = user.displayName ?? publicName ?? '';
+-
+-    if (role != null) {
+-      await db.createUserData(role, name, email);
+-    } else {
+-      await db.updateUserData('public', name);
+-    }
++    // University and public accounts use the same create-if-missing write,
++    // so every profile stores its role, name, email and creation time.
++    await db.createUserData(role ?? 'public', name, normalizedEmail);
+ 
+     if (_auth.currentUser?.uid != user.uid) {
+       throw StateError('The signed-in account has changed.');
+diff --git a/lib/services/database.dart b/lib/services/database.dart
+index 8bf285a..5066848 100644
+--- a/lib/services/database.dart
++++ b/lib/services/database.dart
+@@ -56,6 +56,28 @@ class DatabaseService {
+     });
+   }
+ 
++  // Fill in an email or name that an older profile is missing.
++  // The role is never touched, so existing roles are preserved.
++  Future<void> completeUserData({
++    required String email,
++    required String name,
++    required Map<String, dynamic> existing,
++  }) async {
++    bool missing(String key) => (existing[key] ?? '').toString().trim().isEmpty;
++
++    final updates = <String, dynamic>{
++      if (missing('email') && email.isNotEmpty) 'email': email,
++      if (missing('name') && name.isNotEmpty) 'name': name,
++    };
++
++    if (updates.isEmpty) return;
++
++    await byteChewCollection
++        .doc(uid)
++        .set(updates, SetOptions(merge: true))
++        .timeout(const Duration(seconds: 15));
++  }
++
+   Future<void> deleteUserData() async {
+     await byteChewCollection.doc(uid).delete();
+   }
+diff --git a/test/unit/auth_service_test.dart b/test/unit/auth_service_test.dart
+index 3be7a1f..364f101 100644
+--- a/test/unit/auth_service_test.dart
++++ b/test/unit/auth_service_test.dart
+@@ -111,6 +111,7 @@ class _Database extends Fake implements DatabaseService {
+ 
+   Map<String, dynamic>? profile;
+   Object? readError;
++  Object? completeError;
+   int writes = 0;
+   bool deleted = false;
+ 
+@@ -132,6 +133,23 @@ class _Database extends Fake implements DatabaseService {
+     profile = {'role': role, 'name': name, 'email': email};
+   }
+ 
++  @override
++  Future<void> completeUserData({
++    required String email,
++    required String name,
++    required Map<String, dynamic> existing,
++  }) async {
++    if (completeError != null) throw completeError!;
++    final updates = <String, dynamic>{
++      if ((existing['email'] ?? '').toString().isEmpty) 'email': email,
++      if ((existing['name'] ?? '').toString().isEmpty && name.isNotEmpty)
++        'name': name,
++    };
++    if (updates.isEmpty) return;
++    writes++;
++    profile = {...existing, ...updates};
++  }
++
+   @override
+   Future<void> deleteUserData() async {
+     deleted = true;
+@@ -170,7 +188,11 @@ void main() {
+         expect(auth.receivedEmail, 'visitor@example.com');
+         expect(auth.receivedPassword, 'Password123!');
+         expect(user?.displayName, 'Test Visitor');
+-        expect(db.profile, {'role': 'public', 'name': 'Test Visitor'});
++        expect(db.profile, {
++          'role': 'public',
++          'name': 'Test Visitor',
++          'email': 'visitor@example.com',
++        });
+         expect(db.writes, 1);
+       },
+     );
+@@ -213,14 +235,21 @@ void main() {
+ 
+       expect(result, same(auth.nextUser));
+       expect(auth.receivedEmail, 'visitor@example.com');
+-      expect(db.profile, {'role': 'public', 'name': 'Visitor'});
++      expect(db.profile, {
++        'role': 'public',
++        'name': 'Visitor',
++        'email': 'visitor@example.com',
++      });
+       expect(db.writes, 1);
+     });
+ 
+     test('Existing profile and role are preserved at login', () async {
+       auth.nextUser = _User('visitor@example.com');
+-      final existing = {'role': 'admin', 'name': 'Existing Name'};
+-      db.profile = existing;
++      db.profile = {
++        'role': 'admin',
++        'name': 'Existing Name',
++        'email': 'visitor@example.com',
++      };
+ 
+       expect(
+         await service.signInWithEmailAndPassword(
+@@ -230,10 +259,46 @@ void main() {
+         same(auth.nextUser),
+       );
+ 
+-      expect(db.profile, same(existing));
++      expect(db.profile?['role'], 'admin');
++      expect(db.profile?['name'], 'Existing Name');
+       expect(db.writes, 0);
+     });
+ 
++    test('Login adds the missing email to an older public profile', () async {
++      auth.nextUser = _User('visitor@example.com');
++      db.profile = {'role': 'public', 'name': 'Visitor'};
++
++      expect(
++        await service.signInWithEmailAndPassword(
++          ' VISITOR@EXAMPLE.COM ',
++          'Password123!',
++        ),
++        same(auth.nextUser),
++      );
++
++      expect(db.profile, {
++        'role': 'public',
++        'name': 'Visitor',
++        'email': 'visitor@example.com',
++      });
++      expect(db.writes, 1);
++    });
++
++    test('Profile completion failure does not sign the user out', () async {
++      auth.nextUser = _User('visitor@example.com');
++      db.profile = {'role': 'public', 'name': 'Visitor'};
++      db.completeError = StateError('Simulated write failure');
++
++      expect(
++        await service.signInWithEmailAndPassword(
++          'visitor@example.com',
++          'Password123!',
++        ),
++        same(auth.nextUser),
++      );
++      expect(auth.signOuts, 0);
++    });
++
+     test('Registration returns null when credential has no user', () async {
+       expect(
+         await service.registerWithEmailAndPassword(
+diff --git a/test/unit/database_service_test.dart b/test/unit/database_service_test.dart
+index caceac8..5146852 100644
+--- a/test/unit/database_service_test.dart
++++ b/test/unit/database_service_test.dart
+@@ -56,6 +56,37 @@ void main() {
+     expect((await service.getUserData())?['name'], 'Visitor');
+   });
+ 
++  test('Public profile stores role, name, email and creation time', () async {
++    await service.createUserData('public', 'Visitor', 'visitor@example.com');
++    final data = await service.getUserData();
++
++    expect(data?['role'], 'public');
++    expect(data?['name'], 'Visitor');
++    expect(data?['email'], 'visitor@example.com');
++    expect(data?['createdAt'], isA<Timestamp>());
++  });
++
++  test('Completing a profile adds a missing email and keeps the role', () async {
++    await firestore.collection('byteChew').doc('student-a').set({
++      'role': 'public',
++      'name': 'Visitor',
++      'interests': ['Sport'],
++    });
++    final existing = (await service.getUserData())!;
++
++    await service.completeUserData(
++      email: 'visitor@example.com',
++      name: 'Other Name',
++      existing: existing,
++    );
++
++    final data = await service.getUserData();
++    expect(data?['email'], 'visitor@example.com');
++    expect(data?['name'], 'Visitor');
++    expect(data?['role'], 'public');
++    expect(data?['interests'], ['Sport']);
++  });
++
+   test('Deleting one profile leaves other accounts intact', () async {
+     final other = DatabaseService(uid: 'student-b', firestore: firestore);
+     await service.updateUserData('student', 'A');

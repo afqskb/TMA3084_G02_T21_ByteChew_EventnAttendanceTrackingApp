@@ -81,18 +81,28 @@ class AuthService {
       throw StateError('The signed-in account has changed.');
     }
 
+    final normalizedEmail = email.trim().toLowerCase();
+    final name = (user.displayName ?? publicName ?? '').trim();
+
     // Preserve existing roles, interests and profile information.
     if (existingProfile != null) {
+      // Older public profiles were saved without an email. Complete them,
+      // but never fail the sign-in because of this optional repair.
+      try {
+        await db.completeUserData(
+          email: normalizedEmail,
+          name: name,
+          existing: existingProfile,
+        );
+      } catch (e) {
+        debugPrint('Profile completion skipped: $e');
+      }
       return;
     }
 
-    final name = user.displayName ?? publicName ?? '';
-
-    if (role != null) {
-      await db.createUserData(role, name, email);
-    } else {
-      await db.updateUserData('public', name);
-    }
+    // University and public accounts use the same create-if-missing write,
+    // so every profile stores its role, name, email and creation time.
+    await db.createUserData(role ?? 'public', name, normalizedEmail);
 
     if (_auth.currentUser?.uid != user.uid) {
       throw StateError('The signed-in account has changed.');

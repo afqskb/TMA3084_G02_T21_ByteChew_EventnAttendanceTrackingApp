@@ -111,6 +111,7 @@ class _Database extends Fake implements DatabaseService {
 
   Map<String, dynamic>? profile;
   Object? readError;
+  Object? completeError;
   int writes = 0;
   bool deleted = false;
 
@@ -130,6 +131,23 @@ class _Database extends Fake implements DatabaseService {
   Future<void> createUserData(String role, String name, String email) async {
     writes++;
     profile = {'role': role, 'name': name, 'email': email};
+  }
+
+  @override
+  Future<void> completeUserData({
+    required String email,
+    required String name,
+    required Map<String, dynamic> existing,
+  }) async {
+    if (completeError != null) throw completeError!;
+    final updates = <String, dynamic>{
+      if ((existing['email'] ?? '').toString().isEmpty) 'email': email,
+      if ((existing['name'] ?? '').toString().isEmpty && name.isNotEmpty)
+        'name': name,
+    };
+    if (updates.isEmpty) return;
+    writes++;
+    profile = {...existing, ...updates};
   }
 
   @override
@@ -170,7 +188,11 @@ void main() {
         expect(auth.receivedEmail, 'visitor@example.com');
         expect(auth.receivedPassword, 'Password123!');
         expect(user?.displayName, 'Test Visitor');
-        expect(db.profile, {'role': 'public', 'name': 'Test Visitor'});
+        expect(db.profile, {
+          'role': 'public',
+          'name': 'Test Visitor',
+          'email': 'visitor@example.com',
+        });
         expect(db.writes, 1);
       },
     );
@@ -213,14 +235,21 @@ void main() {
 
       expect(result, same(auth.nextUser));
       expect(auth.receivedEmail, 'visitor@example.com');
-      expect(db.profile, {'role': 'public', 'name': 'Visitor'});
+      expect(db.profile, {
+        'role': 'public',
+        'name': 'Visitor',
+        'email': 'visitor@example.com',
+      });
       expect(db.writes, 1);
     });
 
     test('Existing profile and role are preserved at login', () async {
       auth.nextUser = _User('visitor@example.com');
-      final existing = {'role': 'admin', 'name': 'Existing Name'};
-      db.profile = existing;
+      db.profile = {
+        'role': 'admin',
+        'name': 'Existing Name',
+        'email': 'visitor@example.com',
+      };
 
       expect(
         await service.signInWithEmailAndPassword(
@@ -230,8 +259,44 @@ void main() {
         same(auth.nextUser),
       );
 
-      expect(db.profile, same(existing));
+      expect(db.profile?['role'], 'admin');
+      expect(db.profile?['name'], 'Existing Name');
       expect(db.writes, 0);
+    });
+
+    test('Login adds the missing email to an older public profile', () async {
+      auth.nextUser = _User('visitor@example.com');
+      db.profile = {'role': 'public', 'name': 'Visitor'};
+
+      expect(
+        await service.signInWithEmailAndPassword(
+          ' VISITOR@EXAMPLE.COM ',
+          'Password123!',
+        ),
+        same(auth.nextUser),
+      );
+
+      expect(db.profile, {
+        'role': 'public',
+        'name': 'Visitor',
+        'email': 'visitor@example.com',
+      });
+      expect(db.writes, 1);
+    });
+
+    test('Profile completion failure does not sign the user out', () async {
+      auth.nextUser = _User('visitor@example.com');
+      db.profile = {'role': 'public', 'name': 'Visitor'};
+      db.completeError = StateError('Simulated write failure');
+
+      expect(
+        await service.signInWithEmailAndPassword(
+          'visitor@example.com',
+          'Password123!',
+        ),
+        same(auth.nextUser),
+      );
+      expect(auth.signOuts, 0);
     });
 
     test('Registration returns null when credential has no user', () async {
