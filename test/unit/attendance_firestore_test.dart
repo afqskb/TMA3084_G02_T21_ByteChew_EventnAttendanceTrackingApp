@@ -256,7 +256,7 @@ void main() {
     );
 
     test(
-      'Existing reminder history prevents another scheduled reminder',
+      'Existing reminder history keeps the countdown scheduled',
       () async {
         await putEvent('event1', event('Workshop'));
         await putBooking('event1');
@@ -267,39 +267,45 @@ void main() {
         });
 
         await start();
-        await _waitFor(() => reminders.cancelled.contains('${uid}_event1'));
-        expect(reminders.scheduled, isEmpty);
+        await _waitFor(() => reminders.scheduled.containsKey('${uid}_event1'));
+        expect(await history(), hasLength(1));
       },
     );
 
-    test(
-      'Past, late-booked or undated events do not schedule reminders',
-      () async {
-        await putEvent(
-          'past',
-          event('Past event', date: now.subtract(const Duration(days: 1))),
-        );
-        await putEvent(
-          'late',
-          event('Late-booked event', date: now.add(const Duration(days: 3))),
-        );
-        await putEvent('undated', {
-          ...event('Undated event'),
-          'date': 'invalid-date',
-        });
-        await putEvent('noStamp', event('Missing booking timestamp'));
-        await putBooking('past');
-        await putBooking('late', bookedAt: now);
-        await putBooking('undated');
-        await bookings(uid).doc('noStamp').set({'eventId': 'noStamp'});
+    test('Late-booked event schedules reminders and saves history', () async {
+      await putEvent(
+        'late',
+        event('Late-booked event', date: now.add(const Duration(days: 3))),
+      );
+      await putBooking('late', bookedAt: now);
+      await start();
 
-        await start();
-        await settle();
-        expect(attendance.events, hasLength(4));
-        expect(reminders.scheduled, isEmpty);
-        expect(await history(), isEmpty);
-      },
-    );
+      await _waitFor(() => reminders.scheduled.containsKey('${uid}_late'));
+      final ref = notifications(uid).doc('fr17_reminder_late');
+      await _waitFor(() async => (await ref.get()).exists);
+      expect(await history(), hasLength(1));
+    });
+
+    test('Past or undated events do not schedule reminders', () async {
+      await putEvent(
+        'past',
+        event('Past event', date: now.subtract(const Duration(days: 1))),
+      );
+      await putEvent('undated', {
+        ...event('Undated event'),
+        'date': 'invalid-date',
+      });
+      await putEvent('noStamp', event('Missing booking timestamp'));
+      await putBooking('past');
+      await putBooking('undated');
+      await bookings(uid).doc('noStamp').set({'eventId': 'noStamp'});
+
+      await start();
+      await settle();
+      expect(attendance.events, hasLength(3));
+      expect(reminders.scheduled, isEmpty);
+      expect(await history(), isEmpty);
+    });
 
     test(
       'Due reminder is stored in-app even when device reminders disabled',
