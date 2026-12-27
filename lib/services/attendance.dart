@@ -665,7 +665,6 @@ class Attendance extends ChangeNotifier {
       debugPrint(
         'FR17 due=${due.toIso8601String()} booked=${bookedAt.toIso8601String()}',
       );
-      if (!bookedAt.isBefore(due)) continue;
       final now = DateTime.now();
 
       if (!date.isAfter(now)) continue;
@@ -744,31 +743,8 @@ class Attendance extends ChangeNotifier {
           final id = entry.key;
           final title = entry.value['title'] as String;
           final date = entry.value['date'] as DateTime;
-          final due = date.subtract(const Duration(days: 7));
-
-          if (!due.isAfter(DateTime.now())) continue;
-
           final signature = '$title|${date.millisecondsSinceEpoch}';
           if (_scheduledReminders[id] == signature) continue;
-
-          // FR-17: Only one reminder per user per event.
-          final eventId = id.substring(uid.length + 1);
-
-          final history = await _firestore
-              .collection('byteChew')
-              .doc(uid)
-              .collection('notifications')
-              .doc('fr17_reminder_$eventId')
-              .get(const GetOptions(source: Source.server));
-
-          if (!stillCurrent()) return;
-
-          if (history.exists) {
-            _savedReminderHistory.add(eventId);
-            await service.cancelReminder(id);
-            _scheduledReminders.remove(id);
-            continue;
-          }
 
           await service.cancelReminder(id);
           _scheduledReminders.remove(id);
