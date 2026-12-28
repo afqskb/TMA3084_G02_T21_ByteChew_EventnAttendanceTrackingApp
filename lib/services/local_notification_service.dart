@@ -147,30 +147,19 @@ class LocalNotificationService {
   }) async {
     await initialize();
 
-    final reminderDate = eventDate.subtract(const Duration(days: 7));
+    final now = DateTime.now();
+    if (!eventDate.isAfter(now)) return;
 
-    if (!reminderDate.isAfter(DateTime.now())) return;
+    const details = NotificationDetails(
+      android: AndroidNotificationDetails(
+        'event_reminders',
+        'Event Reminders',
+        channelDescription: 'Reminders for booked events',
+        importance: Importance.high,
+        priority: Priority.high,
+      ),
+    );
 
-    final scheduledDate = tz.TZDateTime.from(reminderDate, tz.local);
-
-    Future<void> schedule(AndroidScheduleMode mode) =>
-        _notifications.zonedSchedule(
-          id: _notificationId(eventId),
-          title: 'Event reminder',
-          body: 'Your event "$eventTitle" is happening in 7 days!',
-          scheduledDate: scheduledDate,
-          notificationDetails: const NotificationDetails(
-            android: AndroidNotificationDetails(
-              'event_reminders',
-              'Event Reminders',
-              channelDescription: 'Reminders for booked events',
-              importance: Importance.high,
-              priority: Priority.high,
-            ),
-          ),
-          androidScheduleMode: mode,
-          payload: eventId,
-        );
     final android = _notifications
         .resolvePlatformSpecificImplementation<
           AndroidFlutterLocalNotificationsPlugin
@@ -181,17 +170,60 @@ class LocalNotificationService {
     } catch (e) {
       debugPrint('FR17 exact permission check failed: $e');
     }
-    if (exact) {
-      try {
-        await schedule(AndroidScheduleMode.exactAllowWhileIdle);
-        debugPrint('FR17 exact alarm scheduled: $scheduledDate');
-        return;
-      } catch (e) {
-        debugPrint('FR17 exact scheduling failed, using fallback: $e');
+
+    // Countdown: one reminder for each of the last 7 days before the event.
+    for (var days = 7; days >= 1; days--) {
+      final reminderDate = eventDate.subtract(Duration(days: days));
+      if (!reminderDate.isAfter(now)) continue;
+
+      final scheduledDate = tz.TZDateTime.from(reminderDate, tz.local);
+
+      Future<void> schedule(AndroidScheduleMode mode) =>
+          _notifications.zonedSchedule(
+            id: _notificationId('$eventId#$days'),
+            title: 'Event reminder',
+            body:
+                'Your event "$eventTitle" is happening in '
+                '$days ${days == 1 ? "day" : "days"}!',
+            scheduledDate: scheduledDate,
+            notificationDetails: details,
+            androidScheduleMode: mode,
+            payload: eventId,
+          );
+
+      if (exact) {
+        try {
+          await schedule(AndroidScheduleMode.exactAllowWhileIdle);
+          debugPrint('FR17 exact alarm scheduled: $scheduledDate');
+          continue;
+        } catch (e) {
+          debugPrint('FR17 exact scheduling failed, using fallback: $e');
+        }
       }
+      await schedule(AndroidScheduleMode.inexactAllowWhileIdle);
+      debugPrint('FR17 inexact alarm scheduled: $scheduledDate');
     }
-    await schedule(AndroidScheduleMode.inexactAllowWhileIdle);
-    debugPrint('FR17 inexact alarm scheduled: $scheduledDate');
+
+    // Already inside the 7-day window: notify once, straight away.
+    if (eventDate.subtract(const Duration(days: 7)).isAfter(now)) return;
+
+    final prefs = await SharedPreferences.getInstance();
+    final shownKey =
+        'countdown_now_${eventId}_${eventDate.millisecondsSinceEpoch}';
+    if (prefs.getBool(shownKey) ?? false) return;
+
+    final daysLeft = (eventDate.difference(now).inMinutes / 1440).ceil();
+
+    await _notifications.show(
+      id: _notificationId('$eventId#now'),
+      title: 'Event reminder',
+      body: daysLeft <= 1
+          ? 'Your event "$eventTitle" is less than a day away!'
+          : 'Your event "$eventTitle" is happening in $daysLeft days!',
+      notificationDetails: details,
+      payload: eventId,
+    );
+    await prefs.setBool(shownKey, true);
   }
 
   // FR-18: Display an immediate booked event change alert.
@@ -235,6 +267,9 @@ class LocalNotificationService {
   Future<void> cancelReminder(String eventId) async {
     await initialize();
     await _notifications.cancel(id: _notificationId(eventId));
+    for (var days = 7; days >= 1; days--) {
+      await _notifications.cancel(id: _notificationId('$eventId#$days'));
+    }
   }
 
   Future<void> cancelAllReminders() async {
